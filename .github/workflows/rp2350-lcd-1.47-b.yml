@@ -1,0 +1,36 @@
+name: RP2350 LCD 1.47-B firmware build
+
+on:
+  push:
+    branches:
+      - feature/rp2350-lcd-1.47b-clock-display
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout with pinned RS-Key source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install board profile into upstream build tree
+        run: |
+          install -D hardware/waveshare-rp2350-lcd-1.47-b.toml upstream/RS-Key/firmware/boards/waveshare-rp2350-lcd-1.47-b.toml
+      - name: Build Secure + Non-secure UF2
+        run: |
+          nix develop upstream/RS-Key -c bash -lc 'cd upstream/RS-Key && BOARD=waveshare-rp2350-lcd-1.47-b RSK_TZ_DISPLAY=1 bash scripts/build.sh --locked'
+      - name: Publish UF2
+        uses: actions/upload-artifact@v4
+        with:
+          name: rs-key-rp2350-lcd-1.47-b
+          path: upstream/RS-Key/target/trustzone/combined.uf2
+          if-no-files-found: error
+          retention-days: 30
