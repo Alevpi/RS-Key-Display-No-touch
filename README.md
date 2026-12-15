@@ -1,29 +1,21 @@
 # RS-Key Display — Waveshare RP2350-LCD-1.47-B
 
-Порт RS-Key для платы Waveshare RP2350-LCD-1.47-B с компактным экраном ST7789V3 172×320. Интерфейс рассчитан на физическое подтверждение кнопкой; сенсорное управление в пользовательском сценарии не используется.
+Port RS-Key for Waveshare RP2350-LCD-1.47-B (172×320 ST7789V3, RP2350, 16 MiB flash). A/B are treated as connector variants with shared panel wiring.
 
-## Исходная кодовая база
+## Source
 
-Оригинальный RS-Key подключён как git submodule в `upstream/RS-Key` и зафиксирован на проверенном upstream-коммите. Криптографию, USB FIDO2/CCID, хранение ключей и протоколы не переписываем.
+The upstream RS-Key source is pinned as a Git submodule at upstream/RS-Key:
 
-```sh
-git clone --recurse-submodules https://github.com/Alevpi/RS-Key-Display-No-touch.git
-cd RS-Key-Display-No-touch
-git checkout feature/rp2350-lcd-1.47b-clock-display
-git submodule update --init --recursive
-```
+    git clone --recurse-submodules https://github.com/Alevpi/RS-Key-Display-No-touch.git
+    cd RS-Key-Display-No-touch
+    git checkout feature/rp2350-lcd-1.47b-clock-display
+    git submodule update --init --recursive
 
-Лицензия исходного RS-Key — AGPL-3.0-only; см. `upstream/RS-Key/LICENSE` и `upstream/RS-Key/NOTICE`. MIT-лицензия в корне этого репозитория относится только к собственным файлам проекта и не заменяет лицензию upstream.
+Upstream license: AGPL-3.0-only. The root MIT license applies only to original top-level files and does not replace the upstream license.
 
-## План реализации
+## Project stages
 
-1. **Этап 1 — дисплей и часы.** Добавить профиль платы и минимальный экранный слой: верхние 60% — крупное время и дата по центру; нижние 40% — нейтральная область статуса и надпись «Нажмите на кнопку». На этом этапе не менять обработчики FIDO2 и логику подтверждения RS-Key.
-2. **Этап 2 — состояние RS-Key.** Подключить к нижней области реальные состояния запроса и подтверждения, используя существующие события/модель дисплея RS-Key. Никаких фиктивных данных и обхода подтверждения.
+1. Clock + display port for 172×320; upper 60% time/date, lower 40% RS-Key prompt area and «Нажмите на кнопку». Physical-button presence remains mandatory.
+2. Connect actual RS-Key request and confirmation state to the lower display area without changing the security decision path.
 
-## Аппаратная информация
-
-Официальная спецификация платы: [Waveshare RP2350-LCD-1.47-B](https://www.waveshare.com/wiki/RP2350-LCD-1.47-B). Экран: ST7789V3, SPI, 172×320, встроенная Flash 16 MB. До включения нового профиля в сборку отдельно сверяем GPIO и управляющие сигналы именно ревизии **B** по её схеме: не переносим автоматически настройки от RP2350-Touch-LCD-2.8 или от ревизии A.
-
-## Ветка разработки
-
-`feature/rp2350-lcd-1.47b-clock-display`
+Build status: not yet flashable. See docs/port-status.md for concrete source-level gaps. Do not flash an upstream display build for the 2.8-inch touch board onto this 1.47-inch target.
