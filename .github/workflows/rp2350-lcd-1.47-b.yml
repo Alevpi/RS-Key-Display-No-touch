@@ -26,7 +26,7 @@ jobs:
           install -D hardware/waveshare-rp2350-lcd-1.47-b.toml upstream/RS-Key/firmware/boards/waveshare-rp2350-lcd-1.47-b.toml
       - name: Build Secure + Non-secure UF2
         run: |
-          nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && BOARD=waveshare-rp2350-lcd-1.47-b RSK_TZ_DISPLAY=1 bash scripts/build.sh --locked'
+          nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && BOARD=waveshare-rp2350-lcd-1.47-b RSK_TZ_DISPLAY=1 bash scripts/build.sh'
       - name: Publish UF2
         uses: actions/upload-artifact@v4
         with:
