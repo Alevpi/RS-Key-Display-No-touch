@@ -1,0 +1,3 @@
+[submodule "upstream/RS-Key"]
+	path = upstream/RS-Key
+	url = https://github.com/TheMaxMur/RS-Key.git
