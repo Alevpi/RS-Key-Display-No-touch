@@ -15,7 +15,7 @@ size_mb = 16
 kvmain_kb = 1408
 
 [display]
-spi_freq_hz = 80000000
+spi_freq_hz = 75000000
 # Shared RP2350-LCD-1.47-A/B panel wiring.
 cs = 17
 dc = 16
