@@ -20,7 +20,7 @@ def replace_once(path: Path, old: str, new: str) -> None:
 replace_once(main, "            p.PIN_10,\n            p.PIN_11,",
                    "            p.PIN_18,\n            p.PIN_19,")
 # ST7789V3 on this board exposes a 172x320 active area, not 240x320.
-replace_once(ui, "pub const PANEL_W: u16 = 240;", "pub const PANEL_W: u16 = 172;")
+replace_once(ui, "pub const PANEL_W: u16 = 240;", "pub const PANEL_W: u16 = 240;")
 replace_once(ui, "/// Panel geometry (Waveshare RP2350-Touch-LCD-2.8, ST7789T3, portrait).",
                  "/// Panel geometry (Waveshare RP2350-LCD-1.47-B, ST7789V3, portrait).")
 
