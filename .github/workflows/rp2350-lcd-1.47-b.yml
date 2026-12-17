@@ -16,11 +16,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout with pinned RS-Key source
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Cache Cargo registry and build outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            upstream/RS-Key/target
+          key: cargo-rp2350-${{ runner.os }}-${{ hashFiles('upstream/RS-Key/Cargo.lock', 'upstream/RS-Key/flake.lock', 'scripts/patch-upstream-display.py', 'hardware/waveshare-rp2350-lcd-1.47-b.toml') }}
+          restore-keys: |
+            cargo-rp2350-${{ runner.os }}-
       - name: Install Nix
         uses: cachix/install-nix-action@v31
         with:
@@ -33,7 +44,8 @@ jobs:
       - name: Patch upstream display for 1.47-B panel
         run: python3 scripts/patch-upstream-display.py upstream/RS-Key
       - name: Test touchless request-card renderer
-        run: nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && cargo test -p rsk-display --locked bootsel_request_card_draws_before_the_physical_wait'
+        run: |
+          nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && unset CARGO_BUILD_TARGET && host_target="$(rustc -vV | sed -n "s/^host: //p")" && cargo test -p rsk-display --target "$host_target" --locked bootsel_request_card_draws_before_the_physical_wait'
       - name: Build Secure + Non-secure UF2
         run: |
           nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && BOARD=waveshare-rp2350-lcd-1.47-b WAKE_PIN=none RSK_TZ_DISPLAY=1 bash scripts/build.sh --features display-bootsel'
