@@ -84,7 +84,7 @@ replace_once(main,
 
 # A touchless build keeps the original BOOTSEL ButtonWait security path.
 replace_once(cargo, 'display = ["rsk-device/display", "dep:rsk-display", "dep:rsk-ui", "dep:rsk-bip39", "dep:rsk-slip39", "dep:embedded-graphics"]',
-    'display = ["rsk-device/display", "dep:rsk-display", "dep:rsk-ui", "dep:rsk-bip39", "dep:rsk-slip39", "dep:embedded-graphics"]\\ndisplay-bootsel = ["display"]')
+    'display = ["rsk-device/display", "dep:rsk-display", "dep:rsk-ui", "dep:rsk-bip39", "dep:rsk-slip39", "dep:embedded-graphics"]\ndisplay-bootsel = ["display"]')
 replace_n(presence, '#[cfg(not(feature = "display"))]',
     '#[cfg(any(not(feature = "display"), feature = "display-bootsel"))]', 9)
 replace_once(presence,
