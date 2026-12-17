@@ -325,4 +325,64 @@ replace_once(rd_presence,
         }
         note_activity();""")
 
+
+# Replace the touch-board Home/menu as the ambient surface with a read-only
+# clock/status dashboard. No touchscreen exists on the 1.47-B, so the ambient
+# loop must not expose menu navigation. Until host wall-clock sync is wired,
+# explicitly show an unsynchronized clock rather than presenting uptime as time.
+status = root / "crates/rsk-display/src/status.rs"
+replace_once(status, "use super::power::BREATHE_TICKS;", """use super::power::BREATHE_TICKS;
+use embedded_graphics::Drawable;
+use embedded_graphics::mono_font::{ascii::FONT_6X10, MonoTextStyle};
+use embedded_graphics::text::Text;""")
+replace_once(status,
+    """    fn paint(&mut self, screen: Screen) {
+        if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
+            // Home owns stable status/nav chrome. A typed component repaint avoids
+            // rebuilding it when only the status card or activity body changed.
+            let _ = rsk_ui::render_home_change(&mut self.damage_frame(), &previous, &next);
+        } else {
+            let _ = rsk_ui::render(&mut self.frame(), &screen);
+        }
+        self.shown = Some(screen);
+    }""",
+    """    fn paint(&mut self, screen: Screen) {
+        let kind = match screen {
+            Screen::Home(view) => view.status,
+            _ => StatusKind::Boot,
+        };
+        let _ = self.panel.clear(Rgb565::BLACK);
+        let style = MonoTextStyle::new(&FONT_6X10, Rgb565::WHITE);
+        let accent = MonoTextStyle::new(&FONT_6X10, Rgb565::CYAN);
+        let yellow = MonoTextStyle::new(&FONT_6X10, Rgb565::YELLOW);
+        let _ = Text::new("RS-KEY", EgPoint::new(8, 18), accent).draw(&mut self.panel);
+        let _ = Text::new("CLOCK", EgPoint::new(8, 42), accent).draw(&mut self.panel);
+        let _ = Text::new("WAITING FOR HOST TIME", EgPoint::new(8, 62), style).draw(&mut self.panel);
+        let _ = Text::new("DATE: NOT SYNCED", EgPoint::new(8, 80), style).draw(&mut self.panel);
+        let _ = embedded_graphics::primitives::Line::new(
+            EgPoint::new(8, 96), EgPoint::new(164, 96)
+        ).into_styled(embedded_graphics::primitive::PrimitiveStyle::with_stroke(Rgb565::CYAN, 1)).draw(&mut self.panel);
+        let _ = Text::new("RS-KEY STATUS", EgPoint::new(8, 120), accent).draw(&mut self.panel);
+        let status = match kind {
+            StatusKind::Idle => "READY",
+            StatusKind::Processing => "WORKING",
+            StatusKind::Touch => "WAITING FOR BUTTON",
+            StatusKind::Boot => "STARTING",
+        };
+        let _ = Text::new(status, EgPoint::new(8, 144), style).draw(&mut self.panel);
+        let _ = Text::new("FIDO2 SECURITY ACTIVE", EgPoint::new(8, 190), style).draw(&mut self.panel);
+        let _ = Text::new("PRESS BOOTSEL TO CONFIRM", EgPoint::new(8, 286), yellow).draw(&mut self.panel);
+        self.shown = Some(screen);
+    }""")
+replace_once(status,
+    """                let local_input = quiet_over && {
+                    let kind = u.ambient_repaint(tick, &mut spin, &mut breathe);
+                    u.handle_local_input(kind)
+                };""",
+    """                let _ = quiet_over;
+                let _kind = u.ambient_repaint(tick, &mut spin, &mut breathe);
+                // No touch controller is fitted. The dashboard is informational;
+                // all approvals continue through the physical BOOTSEL path.
+                let local_input = false;""")
+
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
