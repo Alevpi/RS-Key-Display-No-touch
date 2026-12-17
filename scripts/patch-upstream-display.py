@@ -39,7 +39,7 @@ replace_once(main, "const BUILD_DISPLAY_SYS_CLOCK_HZ: u32 = 160_000_000;",
 # GP18/GP19 belong exclusively to the display PIO. They must not be moved
 # again by the generic backlight-PWM match; this board uses GP21 / PWM2B.
 replace_once(main,
-    "                (18, 1, 0) => Pwm::new_output_a(p.PWM_SLICE1, p.PIN_18, cfg),\\n                (19, 1, 1) => Pwm::new_output_b(p.PWM_SLICE1, p.PIN_19, cfg),",
+    "                (18, 1, 0) => Pwm::new_output_a(p.PWM_SLICE1, p.PIN_18, cfg),\n                (19, 1, 1) => Pwm::new_output_b(p.PWM_SLICE1, p.PIN_19, cfg),",
     "                (18, 1, 0) | (19, 1, 1) => unreachable!(\\"GP18/GP19 are reserved for LCD PIO\\"),")
 
 
