@@ -295,4 +295,21 @@ replace_once(rd_lib, "static SLEEP_TIMEOUT_MS: AtomicU32 = AtomicU32::new(DEFAUL
 replace_once(rd_lib, "SLEEP_TIMEOUT_MS.store(dcfg.sleep_secs as u32 * 1000, Ordering::Relaxed);",
     "SLEEP_TIMEOUT_MS.store(0, Ordering::Relaxed);")
 
+# This panel has no touch keypad: suppress the optional PIN onboarding, but
+# retain an existing device-PIN lock and fail closed if that lock is active.
+replace_once(rd_lib, "let onboarding = !locked && !dcfg.pin_declined;",
+    "let onboarding = false;")
+replace_once(rd_presence,
+    """        let mut ui = self.ui.borrow_mut();
+        ui.wake();
+        note_activity();""",
+    """        let mut ui = self.ui.borrow_mut();
+        ui.wake();
+        if ui.locked {
+            let _ = rsk_ui::render(&mut ui.frame(), &Screen::Locked);
+            ui.shown = None;
+            return rsk_sdk::Presence::Timeout;
+        }
+        note_activity();""")
+
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
