@@ -477,7 +477,7 @@ replace_once(root / "firmware/src/worker.rs",
                     }''',
 '''                    Kind::Vendor => {
                         #[cfg(feature = "display-bootsel")]
-                        if *vcmd == 0x7e {
+                        if *vcmd == 0x5e {
                             *vendor_ok = rsk_display::set_host_time(&req[..*req_len]);
                             &[]
                         } else {
