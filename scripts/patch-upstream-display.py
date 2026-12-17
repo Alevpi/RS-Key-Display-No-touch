@@ -32,7 +32,15 @@ replace_once(panel, "            (rect.x >> 8) as u8,",
 replace_once(panel, "            rect.x as u8,",
                    "            left as u8,")
 # Stay within RP2350's specified 150 MHz system-clock ceiling.
+# The panel transport emits clk_sys/2. Keep the panel at 62.5 MHz
+# (the upstream display limitations document records this as the write ceiling).
 replace_once(main, "const BUILD_DISPLAY_SYS_CLOCK_HZ: u32 = 160_000_000;",
-                   "const BUILD_DISPLAY_SYS_CLOCK_HZ: u32 = 150_000_000;")
+                   "const BUILD_DISPLAY_SYS_CLOCK_HZ: u32 = 125_000_000;")
+# GP18/GP19 belong exclusively to the display PIO. They must not be moved
+# again by the generic backlight-PWM match; this board uses GP21 / PWM2B.
+replace_once(main,
+    "                (18, 1, 0) => Pwm::new_output_a(p.PWM_SLICE1, p.PIN_18, cfg),\\n                (19, 1, 1) => Pwm::new_output_b(p.PWM_SLICE1, p.PIN_19, cfg),",
+    "                (18, 1, 0) | (19, 1, 1) => unreachable!(\\"GP18/GP19 are reserved for LCD PIO\\"),")
+
 
 print("Applied RP2350-LCD-1.47-B pins, 172x320 geometry, X offset 34 and 150 MHz clock.")
