@@ -333,6 +333,7 @@ replace_once(rd_presence,
 status = root / "crates/rsk-display/src/status.rs"
 replace_once(status, "use super::power::BREATHE_TICKS;", """use super::power::BREATHE_TICKS;
 use embedded_graphics::Drawable;
+use embedded_graphics::prelude::Primitive;
 use embedded_graphics::mono_font::{ascii::FONT_6X10, MonoTextStyle};
 use embedded_graphics::text::Text;""")
 replace_once(status,
@@ -361,7 +362,7 @@ replace_once(status,
         let _ = Text::new("DATE: NOT SYNCED", EgPoint::new(8, 80), style).draw(&mut self.panel);
         let _ = embedded_graphics::primitives::Line::new(
             EgPoint::new(8, 96), EgPoint::new(164, 96)
-        ).into_styled(embedded_graphics::primitive::PrimitiveStyle::with_stroke(Rgb565::CYAN, 1)).draw(&mut self.panel);
+        ).into_styled(embedded_graphics::primitives::PrimitiveStyle::with_stroke(Rgb565::CYAN, 1)).draw(&mut self.panel);
         let _ = Text::new("RS-KEY STATUS", EgPoint::new(8, 120), accent).draw(&mut self.panel);
         let status = match kind {
             StatusKind::Idle => "READY",
