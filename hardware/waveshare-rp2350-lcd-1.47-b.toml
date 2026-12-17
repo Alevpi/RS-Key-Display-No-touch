@@ -15,7 +15,7 @@ size_mb = 16
 kvmain_kb = 1408
 
 [display]
-spi_freq_hz = 62500000
+spi_freq_hz = 24000000
 # Shared RP2350-LCD-1.47-A/B panel wiring.
 cs = 17
 dc = 16
@@ -28,4 +28,4 @@ tp_rst = 23
 wake_pin = 25
 wake_active_high = false
 invert_colors = true
-color_order = "rgb"
+color_order = "bgr"
