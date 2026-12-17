@@ -25,6 +25,10 @@ replace_once(ui, "/// Panel geometry (Waveshare RP2350-Touch-LCD-2.8, ST7789T3, 
                  "/// Panel geometry (Waveshare RP2350-LCD-1.47-B, ST7789V3, portrait).")
 
 # The ST7789V3 RAM is 240x320; the 172px active glass is centered at X=34.
+# The 1.47-A/B panel demo performs SWRESET and waits 150 ms after SLPOUT.
+replace_once(panel,
+    "        self.command(0x11, &[]);\\n        block_for(Duration::from_millis(10));",
+    "        self.command(0x01, &[]);\\n        block_for(Duration::from_millis(150));\\n        self.command(0x11, &[]);\\n        block_for(Duration::from_millis(150));")
 replace_once(panel, "        let right = rect.x + rect.w - 1;",
                    "        let x_offset = 34;\n        let left = rect.x + x_offset;\n        let right = rect.x + rect.w - 1 + x_offset;")
 replace_once(panel, "            (rect.x >> 8) as u8,",
@@ -32,10 +36,10 @@ replace_once(panel, "            (rect.x >> 8) as u8,",
 replace_once(panel, "            rect.x as u8,",
                    "            left as u8,")
 # Stay within RP2350's 150 MHz system-clock ceiling and the panel's 62.5 MHz write limit.
-# The panel transport emits clk_sys/2. Keep the panel at 62.5 MHz
-# (the upstream display limitations document records this as the write ceiling).
+# Waveshare's own 1.47-inch example uses 24 MHz SPI. The PIO emits
+# clk_sys/2, so use 48 MHz system clock for a conservative first hardware port.
 replace_once(main, "const BUILD_DISPLAY_SYS_CLOCK_HZ: u32 = 160_000_000;",
-                   "const BUILD_DISPLAY_SYS_CLOCK_HZ: u32 = 125_000_000;")
+                   "const BUILD_DISPLAY_SYS_CLOCK_HZ: u32 = 48_000_000;")
 # GP18/GP19 belong exclusively to the display PIO. They must not be moved
 # again by the generic backlight-PWM match; this board uses GP21 / PWM2B.
 replace_once(main,
@@ -43,4 +47,4 @@ replace_once(main,
     "                (18, 1, 0) | (19, 1, 1) => unreachable!(\"GP18/GP19 are reserved for LCD PIO\"),")
 
 
-print("Applied RP2350-LCD-1.47-B pin ownership, 62.5 MHz PIO, and ST7789 offsets.")
+print("Applied RP2350-LCD-1.47-B pin ownership, 24 MHz PIO, ST7789 reset timing and offsets.")
