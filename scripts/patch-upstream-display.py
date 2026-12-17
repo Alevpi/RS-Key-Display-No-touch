@@ -386,4 +386,150 @@ replace_once(status,
                 // all approvals continue through the physical BOOTSEL path.
                 let local_input = false;""")
 
+
+# Host clock synchronization uses an existing CTAPHID vendor-command lane.
+# It adds no USB interface and leaves the standard FIDO/CCID descriptors intact.
+clock = root / "crates/rsk-display/src/clock.rs"
+clock.write_text(r'''// SPDX-License-Identifier: AGPL-3.0-only
+// Host-synchronized wall clock; monotonic time keeps it running between USB syncs.
+use core::sync::atomic::{AtomicU32, Ordering};
+use embassy_time::Instant;
+
+static SEQ: AtomicU32 = AtomicU32::new(0);
+static UNIX_LO: AtomicU32 = AtomicU32::new(0);
+static UNIX_HI: AtomicU32 = AtomicU32::new(0);
+static TZ_OFFSET: AtomicU32 = AtomicU32::new(0);
+static BASE_MS: AtomicU32 = AtomicU32::new(0);
+
+/// Payload: Unix seconds (u64 LE), local UTC offset in seconds (i32 LE).
+/// Refuse malformed or implausible dates; never display uptime as civil time.
+pub fn set_host_time(data: &[u8]) -> bool {
+    if data.len() != 12 { return false; }
+    let mut sec = [0u8; 8];
+    sec.copy_from_slice(&data[..8]);
+    let unix = u64::from_le_bytes(sec);
+    let mut tz = [0u8; 4];
+    tz.copy_from_slice(&data[8..12]);
+    let offset = i32::from_le_bytes(tz);
+    if !(1_704_067_200..4_102_444_800).contains(&unix) || !(-50_400..=50_400).contains(&offset) {
+        return false;
+    }
+    SEQ.fetch_add(1, Ordering::AcqRel);
+    UNIX_LO.store(unix as u32, Ordering::Relaxed);
+    UNIX_HI.store((unix >> 32) as u32, Ordering::Relaxed);
+    TZ_OFFSET.store(offset as u32, Ordering::Relaxed);
+    BASE_MS.store(Instant::now().as_millis() as u32, Ordering::Relaxed);
+    SEQ.fetch_add(1, Ordering::Release);
+    true
+}
+
+/// Local civil components (year, month, day, hour, minute, second).
+pub fn local_components() -> Option<(u16, u8, u8, u8, u8, u8)> {
+    let (unix, offset, base) = loop {
+        let before = SEQ.load(Ordering::Acquire);
+        if before == 0 { return None; }
+        if before & 1 != 0 { continue; }
+        let lo = UNIX_LO.load(Ordering::Relaxed) as u64;
+        let hi = UNIX_HI.load(Ordering::Relaxed) as u64;
+        let tz = TZ_OFFSET.load(Ordering::Relaxed) as i32;
+        let base = BASE_MS.load(Ordering::Relaxed);
+        if before == SEQ.load(Ordering::Acquire) {
+            break (((hi << 32) | lo), tz, base);
+        }
+    };
+    let elapsed = (Instant::now().as_millis() as u32).wrapping_sub(base) as u64 / 1000;
+    let local = (unix as i64).saturating_add(elapsed as i64).saturating_add(offset as i64);
+    if local < 0 { return None; }
+    let days = local / 86_400;
+    let sod = (local % 86_400) as u32;
+    // Howard Hinnant's proleptic-Gregorian civil_from_days, epoch 1970-01-01.
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe/1460 + doe/36_524 - doe/146_096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365*yoe + yoe/4 - yoe/100);
+    let mp = (5*doy + 2) / 153;
+    let day = doy - (153*mp+2)/5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    year += if month <= 2 { 1 } else { 0 };
+    if !(0..=9999).contains(&year) { return None; }
+    Some((year as u16, month as u8, day as u8,
+        (sod/3600) as u8, ((sod%3600)/60) as u8, (sod%60) as u8))
+}
+''')
+
+replace_once(rd_lib, "mod applets;", "pub mod clock;\nmod applets;")
+replace_once(rd_lib, "pub use gates::piv_ref_title;", "pub use clock::set_host_time;\npub use gates::piv_ref_title;")
+
+# Route the reserved logical CTAPHID vendor command 0x7e to the clock parser.
+# Other management vendor commands retain their existing handler unchanged.
+replace_once(root / "firmware/src/worker.rs",
+'''                    Kind::Vendor => {
+                        *vendor_ok = true;
+                        match self.ccid.ctap_mgmt(*vcmd, &req[..*req_len]) {
+                            Some(b) => b,
+                            None => {
+                                *vendor_ok = false;
+                                &[]
+                            }
+                        }
+                    }''',
+'''                    Kind::Vendor => {
+                        #[cfg(feature = "display-bootsel")]
+                        if *vcmd == 0x7e {
+                            *vendor_ok = rsk_display::set_host_time(&req[..*req_len]);
+                            &[]
+                        } else {
+                            *vendor_ok = true;
+                            match self.ccid.ctap_mgmt(*vcmd, &req[..*req_len]) {
+                                Some(b) => b,
+                                None => { *vendor_ok = false; &[] }
+                            }
+                        }
+                        #[cfg(not(feature = "display-bootsel"))]
+                        {
+                            *vendor_ok = true;
+                            match self.ccid.ctap_mgmt(*vcmd, &req[..*req_len]) {
+                                Some(b) => b,
+                                None => { *vendor_ok = false; &[] }
+                            }
+                        }
+                    }''')
+
+# The ambient loop repaints the read-only dashboard once per second; all status
+# transitions still repaint immediately.
+replace_once(status,
+'''        if self.shown != Some(screen) {
+            let new_surface = !same_surface(self.shown, screen);
+            self.paint(screen);''',
+'''        if self.shown != Some(screen) || tick.is_multiple_of(10) {
+            let new_surface = !same_surface(self.shown, screen);
+            self.paint(screen);''')
+replace_once(status,
+'''        let _ = Text::new("CLOCK", EgPoint::new(8, 42), accent).draw(&mut self.panel);
+        let _ = Text::new("WAITING FOR HOST TIME", EgPoint::new(8, 62), style).draw(&mut self.panel);
+        let _ = Text::new("DATE: NOT SYNCED", EgPoint::new(8, 80), style).draw(&mut self.panel);''',
+'''        let _ = Text::new("LOCAL TIME", EgPoint::new(8, 42), accent).draw(&mut self.panel);
+        if let Some((year, month, day, hour, minute, second)) = super::clock::local_components() {
+            let mut time = [b'0'; 8];
+            time[0] = b'0' + hour / 10; time[1] = b'0' + hour % 10; time[2] = b':';
+            time[3] = b'0' + minute / 10; time[4] = b'0' + minute % 10; time[5] = b':';
+            time[6] = b'0' + second / 10; time[7] = b'0' + second % 10;
+            let mut date = [b'0'; 10];
+            date[0] = b'0' + ((year / 1000) % 10) as u8;
+            date[1] = b'0' + ((year / 100) % 10) as u8;
+            date[2] = b'0' + ((year / 10) % 10) as u8;
+            date[3] = b'0' + (year % 10) as u8; date[4] = b'-';
+            date[5] = b'0' + month / 10; date[6] = b'0' + month % 10; date[7] = b'-';
+            date[8] = b'0' + day / 10; date[9] = b'0' + day % 10;
+            let t = core::str::from_utf8(&time).unwrap_or("--:--:--");
+            let d = core::str::from_utf8(&date).unwrap_or("---- -- --");
+            let _ = Text::new(t, EgPoint::new(8, 68), accent).draw(&mut self.panel);
+            let _ = Text::new(d, EgPoint::new(8, 86), style).draw(&mut self.panel);
+        } else {
+            let _ = Text::new("--:--:--", EgPoint::new(8, 68), accent).draw(&mut self.panel);
+            let _ = Text::new("NOT SYNCED", EgPoint::new(8, 86), style).draw(&mut self.panel);
+        }''')
+
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
