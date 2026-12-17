@@ -153,4 +153,121 @@ impl rsk_sdk::UserPresence for DisplayButtonPresence {
 #[cfg(any(not(feature = "display"), feature = "display-bootsel"))]
 impl ButtonPresence {""")
 
+replace_once(rd_presence,
+    """impl<'a, P, T, H> TouchPresence<'a, P, T, H>
+where""",
+    """fn draw_prompt_label<P: rsk_ui::scene::FrameTarget>(
+    panel: &mut P,
+    label: &Label,
+    y: i32,
+    color: Rgb565,
+    head_ellipsis: bool,
+    tail_ellipsis: bool,
+) {
+    let value = label.as_str();
+    if value.is_empty() {
+        return;
+    }
+    let font = &embedded_graphics::mono_font::ascii::FONT_6X10;
+    let draw = |panel: &mut P, text: &str, x: i32, y: i32| {
+        let style = embedded_graphics::mono_font::MonoTextStyle::new(font, color);
+        let _ = embedded_graphics::text::Text::new(text, EgPoint::new(x, y), style).draw(panel);
+    };
+    let first_capacity = if head_ellipsis { 23 } else { 26 };
+    let first_len = value.len().min(first_capacity);
+    if head_ellipsis {
+        draw(panel, "...", 8, y);
+        draw(panel, &value[..first_len], 26, y);
+    } else {
+        draw(panel, &value[..first_len], 8, y);
+    }
+    let rest = &value[first_len..];
+    if !rest.is_empty() || tail_ellipsis {
+        let second_capacity = if tail_ellipsis { 22 } else { 26 };
+        let second_len = rest.len().min(second_capacity);
+        if second_len > 0 {
+            draw(panel, &rest[..second_len], 8, y + 16);
+        }
+        if tail_ellipsis || second_len < rest.len() {
+            draw(panel, "...", 146, y + 16);
+        }
+    }
+}
+
+impl<'a, P, T, H> TouchPresence<'a, P, T, H>
+where""")
+replace_once(rd_presence,
+    """    pub fn new(ui: &'a RefCell<Ui<'a, P, T, H>>) -> Self {
+        Self { ui }
+    }""",
+    """    pub fn new(ui: &'a RefCell<Ui<'a, P, T, H>>) -> Self {
+        Self { ui }
+    }
+
+    /// Draw a compact request card and hold the panel borrow while the existing
+    /// BOOTSEL ButtonWait runs, preventing the ambient task from repainting it.
+    pub fn run_button_prompt<F>(
+        &mut self,
+        confirm: &Confirm<'_>,
+        wait: F,
+    ) -> rsk_sdk::Presence
+    where
+        F: FnOnce() -> rsk_sdk::Presence,
+    {
+        let mut ui = self.ui.borrow_mut();
+        ui.wake();
+        note_activity();
+        let prompt = ConfirmPrompt::new(confirm.title, confirm.primary, confirm.secondary);
+        let _ = ui.panel.clear(Rgb565::BLACK);
+
+        let header = Label::clamp(b"RS-Key request");
+        draw_prompt_label(&mut ui.panel, &header, 28, Rgb565::CYAN, false, false);
+        let title = Label::clamp(prompt.title.as_bytes());
+        draw_prompt_label(&mut ui.panel, &title, 60, Rgb565::WHITE, false, false);
+
+        let site = Label::clamp(b"SITE");
+        draw_prompt_label(&mut ui.panel, &site, 104, Rgb565::CYAN, false, false);
+        draw_prompt_label(
+            &mut ui.panel, &prompt.primary, 120, Rgb565::WHITE,
+            prompt.primary.truncated, false
+        );
+
+        let account = Label::clamp(b"ACCOUNT");
+        draw_prompt_label(&mut ui.panel, &account, 168, Rgb565::CYAN, false, false);
+        draw_prompt_label(
+            &mut ui.panel, &prompt.secondary, 184, Rgb565::WHITE,
+            false, prompt.secondary.truncated
+        );
+
+        let action = Label::clamp(b"Press BOOTSEL");
+        draw_prompt_label(&mut ui.panel, &action, 280, Rgb565::YELLOW, false, false);
+        let hint = Label::clamp(b"to confirm");
+        draw_prompt_label(&mut ui.panel, &hint, 296, Rgb565::YELLOW, false, false);
+        ui.shown = None;
+        wait()
+    }""")
+replace_once(rd_tests,
+    """#[test]
+fn a_deny_tap_is_a_real_decline() {""",
+    """#[test]
+fn bootsel_request_card_draws_before_the_physical_wait() {
+    let env = Env::new();
+    let ui = prompt(&env, Pad::idle(), 500);
+    let mut screen = TouchPresence::new(&ui);
+    let confirm = sign_in();
+    let mut waited = false;
+    let got = screen.run_button_prompt(&confirm, || {
+        waited = true;
+        rsk_sdk::Presence::Confirmed
+    });
+    assert!(waited);
+    assert_eq!(got, rsk_sdk::Presence::Confirmed);
+    let u = ui.borrow();
+    let glass = rsk_ui::Rect { x: 0, y: 0, w: 172, h: 320 };
+    assert!(u.panel.area_pixels(glass).iter().any(|&pixel| pixel != Rgb565::BLACK));
+}
+
+#[test]
+fn a_deny_tap_is_a_real_decline() {""")
+
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
