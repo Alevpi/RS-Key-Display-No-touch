@@ -6,6 +6,10 @@ on:
       - feature/rp2350-lcd-1.47b-clock-display
   workflow_dispatch:
 
+concurrency:
+  group: rp2350-lcd-1.47-b-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
