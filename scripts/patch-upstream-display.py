@@ -12,6 +12,7 @@ cargo = root / "firmware/Cargo.toml"
 presence = root / "firmware/src/presence.rs"
 rd_presence = root / "crates/rsk-display/src/presence.rs"
 rd_tests = root / "crates/rsk-display/src/presence_tests.rs"
+rd_lib = root / "crates/rsk-display/src/lib.rs"
 
 def replace_once(path: Path, old: str, new: str) -> None:
     data = path.read_text()
@@ -286,5 +287,12 @@ replace_once(main,
     };
     #[cfg(all(feature = "display", not(feature = "display-bootsel")))]
     let presence_ref = PRESENCE.init(RefCell::new(display::TouchPresence::new(display_ui)));""")
+
+# This board has no touch or wake key. Never blank the panel; auto-lock still
+# uses DEFAULT_SLEEP_MS through lock_after_ms(0), so security locking remains on.
+replace_once(rd_lib, "static SLEEP_TIMEOUT_MS: AtomicU32 = AtomicU32::new(DEFAULT_SLEEP_MS);",
+    "static SLEEP_TIMEOUT_MS: AtomicU32 = AtomicU32::new(0);")
+replace_once(rd_lib, "SLEEP_TIMEOUT_MS.store(dcfg.sleep_secs as u32 * 1000, Ordering::Relaxed);",
+    "SLEEP_TIMEOUT_MS.store(0, Ordering::Relaxed);")
 
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
