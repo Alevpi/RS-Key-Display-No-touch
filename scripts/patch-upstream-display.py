@@ -33,7 +33,7 @@ replace_once(panel,
 # GP21 is PWM slice 2 channel B. The upstream helper only drove compare_a,
 # which left this board's backlight permanently off despite a valid PWM pin.
 replace_once(display, "    cfg.compare_a = duty.min(BL_TOP);",
-    "    if crate::BUILD_DISPLAY_BL_PWM_CHANNEL == 0 {\\n        cfg.compare_a = duty.min(BL_TOP);\\n    } else {\\n        cfg.compare_b = duty.min(BL_TOP);\\n    }")
+    "    if crate::BUILD_DISPLAY_BL_PWM_CHANNEL == 0 {\n        cfg.compare_a = duty.min(BL_TOP);\n    } else {\n        cfg.compare_b = duty.min(BL_TOP);\n    }")
 replace_once(panel, "        let right = rect.x + rect.w - 1;",
                    "        let x_offset = 34;\n        let left = rect.x + x_offset;\n        let right = rect.x + rect.w - 1 + x_offset;")
 replace_once(panel, "            (rect.x >> 8) as u8,",
