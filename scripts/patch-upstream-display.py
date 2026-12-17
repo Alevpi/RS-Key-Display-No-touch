@@ -47,7 +47,7 @@ replace_once(display, "    cfg.compare_a = duty.min(BL_TOP);",
 # 172px glass before adding the controller's +34 column offset. Out-of-range
 # ST7789 addresses are ignored; sending 240px windows would corrupt row alignment.
 replace_once(panel, "const PANEL_PIXEL_FORMAT_RGB565: u8 = 0x55;",
-    "const PANEL_PIXEL_FORMAT_RGB565: u8 = 0x55;\\nconst PANEL_ACTIVE_W: u16 = 172;")
+    "const PANEL_PIXEL_FORMAT_RGB565: u8 = 0x55;\nconst PANEL_ACTIVE_W: u16 = 172;")
 replace_once(panel, "Size::new(rsk_ui::PANEL_W.into(), rsk_ui::PANEL_H.into())",
     "Size::new(PANEL_ACTIVE_W.into(), rsk_ui::PANEL_H.into())")
 replace_once(panel,
