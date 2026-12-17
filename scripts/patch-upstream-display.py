@@ -103,4 +103,54 @@ pub type Presence = crate::display::TouchPresence;
 #[cfg(feature = "display-bootsel")]
 pub type Presence = DisplayButtonPresence;""")
 
+replace_once(presence,
+    """#[cfg(any(not(feature = "display"), feature = "display-bootsel"))]
+impl ButtonPresence {""",
+    """/// BOOTSEL confirmation with a trusted, read-only request card on the LCD.
+#[cfg(feature = "display-bootsel")]
+pub struct DisplayButtonPresence {
+    button: ButtonPresence,
+    screen: crate::display::TouchPresence,
+}
+
+#[cfg(feature = "display-bootsel")]
+impl DisplayButtonPresence {
+    pub fn new(button: ButtonPresence, screen: crate::display::TouchPresence) -> Self {
+        Self { button, screen }
+    }
+
+    /// Preserve the standard key's typed-ticket click watcher.
+    pub fn poll_pressed(&mut self) -> bool {
+        self.button.poll_pressed()
+    }
+}
+
+#[cfg(feature = "display-bootsel")]
+impl rsk_sdk::UserPresence for DisplayButtonPresence {
+    fn request(&mut self, confirm: rsk_sdk::Confirm<'_>) -> rsk_sdk::Presence {
+        let Self { button, screen } = self;
+        screen.run_button_prompt(&confirm, || {
+            rsk_sdk::UserPresence::request(button, confirm)
+        })
+    }
+
+    fn request_ceremony(&mut self, confirm: rsk_sdk::Confirm<'_>) -> rsk_sdk::Presence {
+        let Self { button, screen } = self;
+        screen.run_button_prompt(&confirm, || {
+            rsk_sdk::UserPresence::request_ceremony(button, confirm)
+        })
+    }
+
+    fn shows_confirm(&self) -> bool {
+        true
+    }
+
+    fn uv_available(&self) -> bool {
+        false
+    }
+}
+
+#[cfg(any(not(feature = "display"), feature = "display-bootsel"))]
+impl ButtonPresence {""")
+
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
