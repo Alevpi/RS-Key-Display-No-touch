@@ -124,6 +124,17 @@ impl DisplayButtonPresence {
     pub fn poll_pressed(&mut self) -> bool {
         self.button.poll_pressed()
     }
+
+    /// The touchless panel cannot collect a host CCID secure PIN.
+    /// Return Unsupported rather than fabricating a PIN or bypassing verification.
+    pub fn collect_pin_titled(
+        &mut self,
+        _title: &'static str,
+        _min_len: usize,
+        _out: &mut [u8],
+    ) -> rsk_sdk::PinEntry {
+        rsk_sdk::PinEntry::Unsupported
+    }
 }
 
 #[cfg(feature = "display-bootsel")]
