@@ -27,8 +27,8 @@ replace_once(ui, "/// Panel geometry (Waveshare RP2350-Touch-LCD-2.8, ST7789T3, 
 # The ST7789V3 RAM is 240x320; the 172px active glass is centered at X=34.
 # The 1.47-A/B panel demo performs SWRESET and waits 150 ms after SLPOUT.
 replace_once(panel,
-    "        self.command(0x11, &[]);\\n        block_for(Duration::from_millis(10));",
-    "        self.command(0x01, &[]);\\n        block_for(Duration::from_millis(150));\\n        self.command(0x11, &[]);\\n        block_for(Duration::from_millis(150));")
+    "        self.command(0x11, &[]);\n        block_for(Duration::from_millis(10));",
+    "        self.command(0x01, &[]);\n        block_for(Duration::from_millis(150));\n        self.command(0x11, &[]);\n        block_for(Duration::from_millis(150));")
 replace_once(panel, "        let right = rect.x + rect.w - 1;",
                    "        let x_offset = 34;\n        let left = rect.x + x_offset;\n        let right = rect.x + rect.w - 1 + x_offset;")
 replace_once(panel, "            (rect.x >> 8) as u8,",
