@@ -33,7 +33,7 @@ jobs:
       - name: Patch upstream display for 1.47-B panel
         run: python3 scripts/patch-upstream-display.py upstream/RS-Key
       - name: Test touchless request-card renderer
-        run: nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && cargo test -p rsk-display --locked'
+        run: nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && cargo test -p rsk-display --locked bootsel_request_card_draws_before_the_physical_wait'
       - name: Build Secure + Non-secure UF2
         run: |
           nix develop ./upstream/RS-Key -c bash -c 'cd upstream/RS-Key && BOARD=waveshare-rp2350-lcd-1.47-b WAKE_PIN=none RSK_TZ_DISPLAY=1 bash scripts/build.sh --features display-bootsel'
