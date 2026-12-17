@@ -8,6 +8,10 @@ main = root / "firmware/src/main.rs"
 ui = root / "crates/rsk-ui/src/lib.rs"
 panel = root / "firmware/src/display_panel.rs"
 display = root / "firmware/src/display.rs"
+cargo = root / "firmware/Cargo.toml"
+presence = root / "firmware/src/presence.rs"
+rd_presence = root / "crates/rsk-display/src/presence.rs"
+rd_tests = root / "crates/rsk-display/src/presence_tests.rs"
 
 def replace_once(path: Path, old: str, new: str) -> None:
     data = path.read_text()
