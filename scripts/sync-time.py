@@ -28,7 +28,7 @@ USAGE_PAGE_FIDO = 0xF1D0
 def report(cid: int, command: int, payload: bytes) -> bytes:
     if len(payload) > 57:
         raise ValueError("CTAPHID initial frame payload too large")
-    frame = struct.pack(">IBH", cid, command, len(payload)) + payload
+    frame = cid.to_bytes(4, "little") + bytes([command]) + len(payload).to_bytes(2, "big") + payload
     return frame.ljust(REPORT_SIZE, b"\0")
 
 
@@ -48,13 +48,15 @@ def synchronize(dev) -> None:
     nonce = secrets.token_bytes(8)
     write_report(dev, report(CID_BROADCAST, CTAPHID_INIT, nonce))
     frame = read_frame(dev)
-    cid, command, length = struct.unpack(">IBH", frame[:7])
+    cid = int.from_bytes(frame[:4], "little")
+    command = frame[4]
+    length = int.from_bytes(frame[5:7], "big")
     payload = frame[7:7 + length]
     if command == CTAPHID_ERROR:
         raise RuntimeError(f"CTAPHID INIT rejected: {payload.hex()}")
     if command != CTAPHID_INIT or len(payload) < 12 or payload[:8] != nonce:
         raise RuntimeError("Unexpected CTAPHID INIT response")
-    channel = int.from_bytes(payload[8:12], "big")
+    channel = int.from_bytes(payload[8:12], "little")
 
     now = dt.datetime.now().astimezone()
     unix_seconds = int(now.timestamp())
@@ -64,7 +66,9 @@ def synchronize(dev) -> None:
 
     write_report(dev, report(channel, CTAPHID_VENDOR_CLOCK, body))
     response = read_frame(dev)
-    response_cid, response_cmd, response_len = struct.unpack(">IBH", response[:7])
+    response_cid = int.from_bytes(response[:4], "little")
+    response_cmd = response[4]
+    response_len = int.from_bytes(response[5:7], "big")
     response_body = response[7:7 + response_len]
     if response_cid != channel:
         raise RuntimeError("Clock-sync response arrived on an unexpected channel")
