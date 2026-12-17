@@ -7,6 +7,7 @@ root = Path(sys.argv[1])
 main = root / "firmware/src/main.rs"
 ui = root / "crates/rsk-ui/src/lib.rs"
 panel = root / "firmware/src/display_panel.rs"
+display = root / "firmware/src/display.rs"
 
 def replace_once(path: Path, old: str, new: str) -> None:
     data = path.read_text()
@@ -29,6 +30,10 @@ replace_once(ui, "/// Panel geometry (Waveshare RP2350-Touch-LCD-2.8, ST7789T3, 
 replace_once(panel,
     "        self.command(0x11, &[]);\n        block_for(Duration::from_millis(10));",
     "        self.command(0x01, &[]);\n        block_for(Duration::from_millis(150));\n        self.command(0x11, &[]);\n        block_for(Duration::from_millis(150));")
+# GP21 is PWM slice 2 channel B. The upstream helper only drove compare_a,
+# which left this board's backlight permanently off despite a valid PWM pin.
+replace_once(display, "    cfg.compare_a = duty.min(BL_TOP);",
+    "    if crate::BUILD_DISPLAY_BL_PWM_CHANNEL == 0 {\\n        cfg.compare_a = duty.min(BL_TOP);\\n    } else {\\n        cfg.compare_b = duty.min(BL_TOP);\\n    }")
 replace_once(panel, "        let right = rect.x + rect.w - 1;",
                    "        let x_offset = 34;\n        let left = rect.x + x_offset;\n        let right = rect.x + rect.w - 1 + x_offset;")
 replace_once(panel, "            (rect.x >> 8) as u8,",
