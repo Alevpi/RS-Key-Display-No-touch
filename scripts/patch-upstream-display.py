@@ -82,4 +82,25 @@ replace_once(main,
     "                (18, 1, 0) | (19, 1, 1) => unreachable!(\"GP18/GP19 are reserved for LCD PIO\"),")
 
 
+# A touchless build keeps the original BOOTSEL ButtonWait security path.
+replace_once(cargo, 'display = ["rsk-device/display", "dep:rsk-display", "dep:rsk-ui", "dep:rsk-bip39", "dep:rsk-slip39", "dep:embedded-graphics"]',
+    'display = ["rsk-device/display", "dep:rsk-display", "dep:rsk-ui", "dep:rsk-bip39", "dep:rsk-slip39", "dep:embedded-graphics"]\\ndisplay-bootsel = ["display"]')
+replace_n(presence, '#[cfg(not(feature = "display"))]',
+    '#[cfg(any(not(feature = "display"), feature = "display-bootsel"))]', 9)
+replace_once(presence,
+    """#[cfg(any(not(feature = "display"), feature = "display-bootsel"))]
+pub type Presence = ButtonPresence;""",
+    """#[cfg(not(feature = "display"))]
+pub type Presence = ButtonPresence;""")
+replace_n(presence,
+    '#[cfg(all(not(feature = "no-touch"), not(feature = "display")))]',
+    '#[cfg(all(not(feature = "no-touch"), any(not(feature = "display"), feature = "display-bootsel")))]', 6)
+replace_once(presence,
+    """#[cfg(feature = "display")]
+pub type Presence = crate::display::TouchPresence;""",
+    """#[cfg(all(feature = "display", not(feature = "display-bootsel")))]
+pub type Presence = crate::display::TouchPresence;
+#[cfg(feature = "display-bootsel")]
+pub type Presence = DisplayButtonPresence;""")
+
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
