@@ -270,4 +270,21 @@ fn bootsel_request_card_draws_before_the_physical_wait() {
 #[test]
 fn a_deny_tap_is_a_real_decline() {""")
 
+replace_once(main,
+    """#[cfg(not(feature = "display"))]
+use presence::ButtonPresence;""",
+    """#[cfg(any(not(feature = "display"), feature = "display-bootsel"))]
+use presence::ButtonPresence;""")
+replace_once(main,
+    """    #[cfg(feature = "display")]
+    let presence_ref = PRESENCE.init(RefCell::new(display::TouchPresence::new(display_ui)));""",
+    """    #[cfg(feature = "display-bootsel")]
+    let presence_ref = {
+        let button = ButtonPresence::new_bootsel(p.BOOTSEL);
+        let screen = display::TouchPresence::new(display_ui);
+        PRESENCE.init(RefCell::new(presence::DisplayButtonPresence::new(button, screen)))
+    };
+    #[cfg(all(feature = "display", not(feature = "display-bootsel")))]
+    let presence_ref = PRESENCE.init(RefCell::new(display::TouchPresence::new(display_ui)));""")
+
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
