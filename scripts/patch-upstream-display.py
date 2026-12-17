@@ -16,6 +16,13 @@ def replace_once(path: Path, old: str, new: str) -> None:
         raise SystemExit(f"{path}: expected exactly one match, found {count}: {old!r}")
     path.write_text(data.replace(old, new, 1))
 
+def replace_n(path: Path, old: str, new: str, expected: int) -> None:
+    data = path.read_text()
+    count = data.count(old)
+    if count != expected:
+        raise SystemExit(f"{path}: expected {expected} matches, found {count}: {old!r}")
+    path.write_text(data.replace(old, new))
+
 # The upstream display driver was wired for the 2.8-inch touch board
 # (PIO GP10/GP11). The 1.47-inch board routes LCD SCLK/MOSI to GP18/GP19.
 replace_once(main, "            p.PIN_10,\n            p.PIN_11,",
@@ -36,6 +43,23 @@ replace_once(panel, "        self.command(0x11, &[]);",
 # which left this board's backlight permanently off despite a valid PWM pin.
 replace_once(display, "    cfg.compare_a = duty.min(BL_TOP);",
     "    if crate::BUILD_DISPLAY_BL_PWM_CHANNEL == 0 {\n        cfg.compare_a = duty.min(BL_TOP);\n    } else {\n        cfg.compare_b = duty.min(BL_TOP);\n    }")
+# Keep the renderer's 240px logical canvas, but clip transport writes to the
+# 172px glass before adding the controller's +34 column offset. Out-of-range
+# ST7789 addresses are ignored; sending 240px windows would corrupt row alignment.
+replace_once(panel, "const PANEL_PIXEL_FORMAT_RGB565: u8 = 0x55;",
+    "const PANEL_PIXEL_FORMAT_RGB565: u8 = 0x55;\\nconst PANEL_ACTIVE_W: u16 = 172;")
+replace_once(panel, "Size::new(rsk_ui::PANEL_W.into(), rsk_ui::PANEL_H.into())",
+    "Size::new(PANEL_ACTIVE_W.into(), rsk_ui::PANEL_H.into())")
+replace_once(panel,
+    "    fn present_rect(&mut self, scene: &rsk_ui::scene::Scene, rect: rsk_ui::Rect) {",
+    """    fn present_rect(&mut self, scene: &rsk_ui::scene::Scene, rect: rsk_ui::Rect) {
+        if rect.x >= PANEL_ACTIVE_W {
+            return;
+        }
+        let rect = rsk_ui::Rect::new(rect.x, rect.y, rect.w.min(PANEL_ACTIVE_W - rect.x), rect.h);""")
+replace_once(panel, "|| point.x >= i32::from(rsk_ui::PANEL_W)",
+    "|| point.x >= i32::from(PANEL_ACTIVE_W)")
+replace_n(panel, "i32::from(rsk_ui::PANEL_W)", "i32::from(PANEL_ACTIVE_W)", 4)
 replace_once(panel, "        let right = rect.x + rect.w - 1;",
                    "        let x_offset = 34;\n        let left = rect.x + x_offset;\n        let right = rect.x + rect.w - 1 + x_offset;")
 replace_once(panel, "            (rect.x >> 8) as u8,",
@@ -54,4 +78,4 @@ replace_once(main,
     "                (18, 1, 0) | (19, 1, 1) => unreachable!(\"GP18/GP19 are reserved for LCD PIO\"),")
 
 
-print("Applied RP2350-LCD-1.47-B pin ownership, 24 MHz PIO, ST7789 reset timing and offsets.")
+print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
