@@ -154,6 +154,8 @@ impl rsk_sdk::UserPresence for DisplayButtonPresence {
 #[cfg(any(not(feature = "display"), feature = "display-bootsel"))]
 impl ButtonPresence {""")
 
+replace_once(rd_presence, "use super::*;", "use super::*;\nuse embedded_graphics::Drawable;")
+
 replace_once(rd_presence,
     """impl<'a, P, T, H> TouchPresence<'a, P, T, H>
 where""",
