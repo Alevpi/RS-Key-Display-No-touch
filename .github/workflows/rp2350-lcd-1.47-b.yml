@@ -39,8 +39,8 @@ jobs:
       - name: Install board profile into upstream build tree
         run: |
           install -D hardware/waveshare-rp2350-lcd-1.47-b.toml upstream/RS-Key/firmware/boards/waveshare-rp2350-lcd-1.47-b.toml
-      - name: Validate display patch script
-        run: python3 -m py_compile scripts/patch-upstream-display.py
+      - name: Validate host clock utility and display patch
+        run: python3 -m py_compile scripts/patch-upstream-display.py scripts/sync-time.py
       - name: Patch upstream display for 1.47-B panel
         run: python3 scripts/patch-upstream-display.py upstream/RS-Key
       - name: Build Secure + Non-secure UF2
