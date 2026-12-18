@@ -288,13 +288,13 @@ def install_task() -> None:
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip())
     print(f"Installed scheduled task: {WINDOWS_TASK_NAME}", flush=True)
-    print("Starting watcher now; it will also start automatically at next logon.", flush=True)
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
-        subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
+    started = subprocess.run(
+        ["schtasks", "/Run", "/TN", WINDOWS_TASK_NAME],
+        capture_output=True, text=True,
     )
-    subprocess.Popen([runner, script, "--watch"], creationflags=flags,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, close_fds=True)
+    if started.returncode:
+        raise RuntimeError((started.stderr or started.stdout).strip())
+    print("Watcher started; it will also start automatically at next logon.", flush=True)
 
 
 def uninstall_task() -> None:
@@ -302,6 +302,10 @@ def uninstall_task() -> None:
 
     if sys.platform != "win32":
         raise SystemExit("--uninstall-task is Windows-only")
+    subprocess.run(
+        ["schtasks", "/End", "/TN", WINDOWS_TASK_NAME],
+        capture_output=True, text=True,
+    )  # ignore: the task may not currently be running
     result = subprocess.run(
         ["schtasks", "/Delete", "/TN", WINDOWS_TASK_NAME, "/F"],
         capture_output=True, text=True,
