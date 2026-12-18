@@ -267,11 +267,15 @@ def watch() -> None:
 
 def install_task() -> None:
     import os
+    import shutil
     import subprocess
 
     if sys.platform != "win32":
         raise SystemExit("--install-task is Windows-only")
-    script = os.path.abspath(__file__)
+    install_dir = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "RS-Key")
+    os.makedirs(install_dir, exist_ok=True)
+    script = os.path.join(install_dir, "sync-time.py")
+    shutil.copy2(os.path.abspath(__file__), script)
     runner = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     if not os.path.isfile(runner):
         runner = sys.executable
@@ -304,6 +308,15 @@ def uninstall_task() -> None:
     )
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip())
+    import os
+    install_dir = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "RS-Key")
+    try:
+        os.remove(os.path.join(install_dir, "sync-time.py"))
+        os.rmdir(install_dir)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
     print(f"Removed scheduled task: {WINDOWS_TASK_NAME}")
 
 
