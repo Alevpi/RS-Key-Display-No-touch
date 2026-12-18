@@ -272,7 +272,10 @@ def install_task() -> None:
     if sys.platform != "win32":
         raise SystemExit("--install-task is Windows-only")
     script = os.path.abspath(__file__)
-    command = f'"{sys.executable}" "{script}" --watch'
+    runner = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    if not os.path.isfile(runner):
+        runner = sys.executable
+    command = subprocess.list2cmdline([runner, script, "--watch"])
     result = subprocess.run(
         ["schtasks", "/Create", "/TN", WINDOWS_TASK_NAME, "/SC", "ONLOGON",
          "/RL", "LIMITED", "/F", "/TR", command],
@@ -285,7 +288,7 @@ def install_task() -> None:
     flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
         subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
     )
-    subprocess.Popen([sys.executable, script, "--watch"], creationflags=flags,
+    subprocess.Popen([runner, script, "--watch"], creationflags=flags,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, close_fds=True)
 
