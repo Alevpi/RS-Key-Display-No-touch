@@ -13,6 +13,26 @@ The upstream RS-Key source is pinned as a Git submodule at upstream/RS-Key:
 
 Upstream license: AGPL-3.0-only. The root MIT license applies only to original top-level files and does not replace the upstream license.
 
+## Automatic Windows clock synchronization
+
+The RP2350 firmware accepts the host's Unix time and UTC offset through a vendor CTAPHID command on the FIDO interface. On Windows, the helper uses the native SetupAPI/HID interfaces; it does not depend on hidapi.
+
+From the repository directory, install the per-user background watcher once:
+
+    python scripts/sync-time.py --install-task
+
+This copies the helper to the per-user LocalAppData\\RS-Key directory, registers a Task Scheduler job at user logon, and starts watching immediately. The watcher synchronizes once when the RS-Key FIDO USB interface appears, retries transient failures, and waits for the next reconnect after success. No manual clock-sync command is needed after setup.
+
+To remove the watcher:
+
+    python scripts/sync-time.py --uninstall-task
+
+To test a one-time synchronization manually:
+
+    python scripts/sync-time.py
+
+The watcher is Windows-only at present. On other operating systems the one-shot command uses hidapi (python -m pip install hidapi).
+
 ## Project stages
 
 1. Clock + display port for 172×320; upper 60% time/date, lower 40% RS-Key prompt area and «Нажмите на кнопку». Physical-button presence remains mandatory.
