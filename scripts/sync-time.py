@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
-"""Synchronize the RS-Key RP2350-LCD-1.47-B clock over its FIDO CTAPHID interface.
+"""Synchronize the RS-Key RP2350-LCD-1.47-B clock over FIDO CTAPHID.
 
-Requires: python3 -m pip install hidapi
-Run after connecting the key: python3 scripts/sync-time.py
+Windows uses the native SetupAPI + HID handle because hidapi on Windows may
+hide the Microsoft FIDO collection. Other platforms use hidapi.
+
+Examples:
+  python scripts/sync-time.py                 # synchronize once
+  python scripts/sync-time.py --watch         # watch USB arrivals
+  python scripts/sync-time.py --install-task  # install Windows logon task
+  python scripts/sync-time.py --uninstall-task
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import secrets
 import struct
 import sys
 import time
 
-try:
-    import hid
-except ImportError:
-    raise SystemExit("Missing hidapi. Install with: python3 -m pip install hidapi")
-
 REPORT_SIZE = 64
 CID_BROADCAST = 0xFFFFFFFF
 CTAPHID_INIT = 0x86
-CTAPHID_VENDOR_CLOCK = 0xDE  # vendor command 0x5e (inside CTAPHID's 0xc0..0xdf range)
+CTAPHID_VENDOR_CLOCK = 0xDE  # vendor command 0x5e
 CTAPHID_ERROR = 0xBF
-USAGE_PAGE_FIDO = 0xF1D0
+VID = 0x1209
+PID = 0xF1D2
+WINDOWS_TASK_NAME = "RS-Key-Clock-Sync"
 
 
 def report(cid: int, command: int, payload: bytes) -> bytes:
@@ -32,22 +36,17 @@ def report(cid: int, command: int, payload: bytes) -> bytes:
     return frame.ljust(REPORT_SIZE, b"\0")
 
 
-def write_report(dev, frame: bytes) -> None:
-    # hidapi prepends report ID 0 for devices whose reports have no explicit ID.
-    dev.write(b"\0" + frame)
+def clock_payload() -> tuple[bytes, dt.datetime, int]:
+    now = dt.datetime.now().astimezone()
+    offset = now.utcoffset()
+    offset_seconds = int(offset.total_seconds()) if offset else 0
+    return struct.pack("<Qi", int(now.timestamp()), offset_seconds), now, offset_seconds
 
 
-def read_frame(dev, timeout_ms: int = 3000) -> bytes:
-    data = bytes(dev.read(REPORT_SIZE, timeout_ms))
-    if len(data) != REPORT_SIZE:
-        raise TimeoutError("No complete CTAPHID response from RS-Key")
-    return data
-
-
-def synchronize(dev) -> None:
+def synchronize_transport(write_frame, read_frame) -> None:
     nonce = secrets.token_bytes(8)
-    write_report(dev, report(CID_BROADCAST, CTAPHID_INIT, nonce))
-    frame = read_frame(dev)
+    write_frame(report(CID_BROADCAST, CTAPHID_INIT, nonce))
+    frame = read_frame()
     cid = int.from_bytes(frame[:4], "little")
     command = frame[4]
     length = int.from_bytes(frame[5:7], "big")
@@ -58,14 +57,9 @@ def synchronize(dev) -> None:
         raise RuntimeError("Unexpected CTAPHID INIT response")
     channel = int.from_bytes(payload[8:12], "little")
 
-    now = dt.datetime.now().astimezone()
-    unix_seconds = int(now.timestamp())
-    offset = now.utcoffset()
-    offset_seconds = int(offset.total_seconds()) if offset else 0
-    body = struct.pack("<Qi", unix_seconds, offset_seconds)
-
-    write_report(dev, report(channel, CTAPHID_VENDOR_CLOCK, body))
-    response = read_frame(dev)
+    body, now, offset_seconds = clock_payload()
+    write_frame(report(channel, CTAPHID_VENDOR_CLOCK, body))
+    response = read_frame()
     response_cid = int.from_bytes(response[:4], "little")
     response_cmd = response[4]
     response_len = int.from_bytes(response[5:7], "big")
@@ -77,28 +71,254 @@ def synchronize(dev) -> None:
         raise RuntimeError(f"RS-Key rejected clock synchronization (CTAPHID error 0x{code:02x})")
     if response_cmd != CTAPHID_VENDOR_CLOCK or response_len != 0:
         raise RuntimeError("Unexpected response to clock synchronization")
-
     print(f"RS-Key time synchronized: {now.strftime('%Y-%m-%d %H:%M:%S %Z')} "
-          f"(UTC offset {offset_seconds:+d} s)")
+          f"(UTC offset {offset_seconds:+d} s)", flush=True)
+
+
+# ------------------------------- Windows HID -------------------------------
+
+def windows_hid_paths() -> list[str]:
+    """Enumerate present FIDO HID interface paths using the Windows SetupAPI."""
+    import ctypes
+    import uuid
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
+                    ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+    class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("InterfaceClassGuid", GUID),
+                    ("Flags", wintypes.DWORD), ("Reserved", ctypes.c_size_t)]
+
+    guid = GUID.from_buffer_copy(uuid.UUID("4D1E55B2-F16F-11CF-88CB-001111000030").bytes_le)
+    setup = ctypes.WinDLL("setupapi", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    get_class_devs = setup.SetupDiGetClassDevsW
+    get_class_devs.argtypes = [ctypes.POINTER(GUID), wintypes.LPCWSTR,
+                               wintypes.HWND, wintypes.DWORD]
+    get_class_devs.restype = ctypes.c_void_p
+    enum_interfaces = setup.SetupDiEnumDeviceInterfaces
+    enum_interfaces.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                ctypes.POINTER(GUID), wintypes.DWORD,
+                                ctypes.POINTER(SP_DEVICE_INTERFACE_DATA)]
+    enum_interfaces.restype = wintypes.BOOL
+    get_detail = setup.SetupDiGetDeviceInterfaceDetailW
+    get_detail.argtypes = [ctypes.c_void_p, ctypes.POINTER(SP_DEVICE_INTERFACE_DATA),
+                           ctypes.c_void_p, wintypes.DWORD,
+                           ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+    get_detail.restype = wintypes.BOOL
+    destroy = setup.SetupDiDestroyDeviceInfoList
+    destroy.argtypes = [ctypes.c_void_p]
+    destroy.restype = wintypes.BOOL
+
+    info = get_class_devs(ctypes.byref(guid), None, None, 0x12)  # PRESENT | DEVICEINTERFACE
+    invalid = ctypes.c_void_p(-1).value
+    if info in (None, invalid):
+        raise OSError(ctypes.get_last_error(), "SetupDiGetClassDevsW failed")
+    found: list[str] = []
+    try:
+        index = 0
+        while True:
+            interface = SP_DEVICE_INTERFACE_DATA()
+            interface.cbSize = ctypes.sizeof(interface)
+            if not enum_interfaces(info, None, ctypes.byref(guid), index, ctypes.byref(interface)):
+                error = ctypes.get_last_error()
+                if error == 259:  # ERROR_NO_MORE_ITEMS
+                    break
+                raise OSError(error, "SetupDiEnumDeviceInterfaces failed")
+            required = wintypes.DWORD()
+            get_detail(info, ctypes.byref(interface), None, 0, ctypes.byref(required), None)
+            if not required.value:
+                index += 1
+                continue
+            detail = ctypes.create_string_buffer(required.value)
+            ctypes.cast(detail, ctypes.POINTER(wintypes.DWORD))[0] = (
+                8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6
+            )
+            if get_detail(info, ctypes.byref(interface), detail, required.value,
+                          ctypes.byref(required), None):
+                path = ctypes.wstring_at(ctypes.addressof(detail) + 4)
+                low = path.lower()
+                if f"vid_{VID:04x}&pid_{PID:04x}&mi_01" in low:
+                    found.append(path)
+            index += 1
+    finally:
+        destroy(info)
+    return found
+
+
+def windows_synchronize(path: str) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel.CreateFileW
+    create_file.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                            ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                            ctypes.c_void_p]
+    create_file.restype = ctypes.c_void_p
+    handle = create_file(path, 0xC0000000, 3, None, 3, 0, None)  # GENERIC RW, shared, OPEN_EXISTING
+    if handle in (None, ctypes.c_void_p(-1).value):
+        error = ctypes.get_last_error()
+        raise OSError(error, ctypes.FormatError(error), path)
+
+    write_file = kernel.WriteFile
+    write_file.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD,
+                           ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+    write_file.restype = wintypes.BOOL
+    read_file = kernel.ReadFile
+    read_file.argtypes = write_file.argtypes
+    read_file.restype = wintypes.BOOL
+    close_handle = kernel.CloseHandle
+    close_handle.argtypes = [ctypes.c_void_p]
+    close_handle.restype = wintypes.BOOL
+
+    def write_frame(frame: bytes) -> None:
+        packet = ctypes.create_string_buffer(b"\0" + frame)
+        transferred = wintypes.DWORD()
+        if not write_file(handle, packet, REPORT_SIZE + 1, ctypes.byref(transferred), None):
+            error = ctypes.get_last_error()
+            raise OSError(error, ctypes.FormatError(error), "WriteFile")
+        if transferred.value != REPORT_SIZE + 1:
+            raise OSError(f"Short HID write: {transferred.value} bytes")
+
+    def read_frame() -> bytes:
+        packet = ctypes.create_string_buffer(REPORT_SIZE + 1)
+        transferred = wintypes.DWORD()
+        if not read_file(handle, packet, REPORT_SIZE + 1, ctypes.byref(transferred), None):
+            error = ctypes.get_last_error()
+            raise OSError(error, ctypes.FormatError(error), "ReadFile")
+        if transferred.value != REPORT_SIZE + 1:
+            raise OSError(f"Short HID read: {transferred.value} bytes")
+        data = packet.raw
+        if data[0] != 0:
+            raise RuntimeError(f"Unexpected HID report ID: {data[0]}")
+        return data[1:]
+
+    try:
+        synchronize_transport(write_frame, read_frame)
+    finally:
+        close_handle(handle)
+
+
+# ------------------------------- Other OSes --------------------------------
+
+def hidapi_synchronize() -> None:
+    try:
+        import hid
+    except ImportError as exc:
+        raise SystemExit("Install hidapi on this platform: python -m pip install hidapi") from exc
+    devices = [item for item in hid.enumerate(VID, PID)
+               if item.get("usage_page") == 0xF1D0]
+    if not devices:
+        raise RuntimeError("FIDO CTAPHID interface not found")
+    devices.sort(key=lambda item: (item.get("product_string") or "",
+                                   item.get("interface_number", 0)))
+    dev = hid.Device(path=devices[0]["path"])
+    try:
+        dev.set_nonblocking(False)
+        synchronize_transport(
+            lambda frame: dev.write(b"\0" + frame),
+            lambda: bytes(dev.read(REPORT_SIZE, 3000)),
+        )
+    finally:
+        dev.close()
+
+
+def synchronize_once() -> None:
+    if sys.platform == "win32":
+        paths = windows_hid_paths()
+        if not paths:
+            raise RuntimeError("RS-Key FIDO interface (VID_1209&PID_F1D2&MI_01) not found")
+        windows_synchronize(sorted(paths)[0])
+    else:
+        hidapi_synchronize()
+
+
+# --------------------------- Automatic USB watcher --------------------------
+
+def watch() -> None:
+    if sys.platform != "win32":
+        raise SystemExit("--watch is currently supported on Windows only")
+    print("RS-Key clock watcher started; waiting for USB connection.", flush=True)
+    attempts: dict[str, float | None] = {}
+    while True:
+        try:
+            paths = set(windows_hid_paths())
+            for removed in set(attempts) - paths:
+                del attempts[removed]
+                print("RS-Key disconnected.", flush=True)
+            now = time.monotonic()
+            for path in paths:
+                due = attempts.get(path, 0.0)
+                if due is not None and now >= due:
+                    time.sleep(0.8)  # allow the USB composite device to finish starting
+                    try:
+                        windows_synchronize(path)
+                        attempts[path] = None  # synchronize once per connection
+                    except Exception as exc:
+                        print(f"RS-Key clock sync failed: {exc}; retrying.", flush=True)
+                        attempts[path] = time.monotonic() + 5.0
+        except Exception as exc:
+            print(f"USB enumeration failed: {exc}", file=sys.stderr, flush=True)
+        time.sleep(1.0)
+
+
+def install_task() -> None:
+    import os
+    import subprocess
+
+    if sys.platform != "win32":
+        raise SystemExit("--install-task is Windows-only")
+    script = os.path.abspath(__file__)
+    command = f'"{sys.executable}" "{script}" --watch'
+    result = subprocess.run(
+        ["schtasks", "/Create", "/TN", WINDOWS_TASK_NAME, "/SC", "ONLOGON",
+         "/RL", "LIMITED", "/F", "/TR", command],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        raise RuntimeError((result.stderr or result.stdout).strip())
+    print(f"Installed scheduled task: {WINDOWS_TASK_NAME}", flush=True)
+    print("Starting watcher now; it will also start automatically at next logon.", flush=True)
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
+        subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
+    )
+    subprocess.Popen([sys.executable, script, "--watch"], creationflags=flags,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, close_fds=True)
+
+
+def uninstall_task() -> None:
+    import subprocess
+
+    if sys.platform != "win32":
+        raise SystemExit("--uninstall-task is Windows-only")
+    result = subprocess.run(
+        ["schtasks", "/Delete", "/TN", WINDOWS_TASK_NAME, "/F"],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        raise RuntimeError((result.stderr or result.stdout).strip())
+    print(f"Removed scheduled task: {WINDOWS_TASK_NAME}")
 
 
 def main() -> int:
-    devices = [
-        item for item in hid.enumerate()
-        if item.get("usage_page") == USAGE_PAGE_FIDO
-    ]
-    if not devices:
-        print("FIDO CTAPHID interface not found. Check USB connection and permissions.", file=sys.stderr)
-        return 2
-    if len(devices) > 1:
-        devices.sort(key=lambda item: (item.get("product_string") or "", item.get("interface_number", 0)))
-    item = devices[0]
-    dev = hid.Device(path=item["path"])
-    try:
-        dev.set_nonblocking(False)
-        synchronize(dev)
-    finally:
-        dev.close()
+    parser = argparse.ArgumentParser(description="RS-Key USB clock synchronization")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--watch", action="store_true", help="sync automatically on USB connection")
+    group.add_argument("--install-task", action="store_true", help="install automatic Windows logon watcher")
+    group.add_argument("--uninstall-task", action="store_true", help="remove automatic Windows watcher")
+    args = parser.parse_args()
+    if args.watch:
+        watch()
+    elif args.install_task:
+        install_task()
+    elif args.uninstall_task:
+        uninstall_task()
+    else:
+        synchronize_once()
     return 0
 
 
