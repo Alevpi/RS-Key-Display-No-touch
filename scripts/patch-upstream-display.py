@@ -334,8 +334,45 @@ status = root / "crates/rsk-display/src/status.rs"
 replace_once(status, "use super::power::BREATHE_TICKS;", """use super::power::BREATHE_TICKS;
 use embedded_graphics::Drawable;
 use embedded_graphics::prelude::Primitive;
-use embedded_graphics::mono_font::{ascii::FONT_6X10, MonoTextStyle};
+use embedded_graphics::mono_font::{ascii::{FONT_6X10, FONT_8X13}, MonoTextStyle};
+use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;""")
+fn draw_clock_digit<P: rsk_ui::scene::FrameTarget>(
+    panel: &mut P, digit: u8, x: i32, y: i32, color: Rgb565,
+) {
+    // Seven-segment glyph, 22x44 px, drawn as solid rectangles for high contrast.
+    const SEGMENTS: [u8; 10] = [
+        0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
+        0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111,
+    ];
+    const RECTS: [(i32, i32, u32, u32); 7] = [
+        (5, 0, 12, 4), (17, 4, 4, 16), (17, 24, 4, 16),
+        (5, 40, 12, 4), (1, 24, 4, 16), (1, 4, 4, 16), (5, 20, 12, 4),
+    ];
+    let mask = SEGMENTS.get(digit as usize).copied().unwrap_or(0);
+    for (index, (dx, dy, width, height)) in RECTS.iter().copied().enumerate() {
+        if mask & (1 << index) != 0 {
+            let rect = Rectangle::new(EgPoint::new(x + dx, y + dy), embedded_graphics::geometry::Size::new(width, height));
+            let _ = rect.into_styled(PrimitiveStyle::with_fill(color)).draw(panel);
+        }
+    }
+}
+
+fn draw_clock_time<P: rsk_ui::scene::FrameTarget>(
+    panel: &mut P, hour: u8, minute: u8, second: u8,
+) {
+    let digits = [hour / 10, hour % 10, minute / 10, minute % 10, second / 10, second % 10];
+    let starts = [6, 31, 68, 93, 130, 155];
+    for index in 0..6 {
+        draw_clock_digit(panel, digits[index], starts[index], 70, Rgb565::CYAN);
+    }
+    let dot = PrimitiveStyle::with_fill(Rgb565::CYAN);
+    for x in [57, 119] {
+        let _ = Rectangle::new(EgPoint::new(x, 82), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
+        let _ = Rectangle::new(EgPoint::new(x, 99), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
+    }
+}
+
 replace_once(status,
     """    fn paint(&mut self, screen: Screen) {
         if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
@@ -512,10 +549,7 @@ replace_once(status,
         let _ = Text::new("DATE: NOT SYNCED", EgPoint::new(8, 80), style).draw(&mut self.panel);''',
 '''        let _ = Text::new("LOCAL TIME", EgPoint::new(8, 42), accent).draw(&mut self.panel);
         if let Some((year, month, day, hour, minute, second)) = super::clock::local_components() {
-            let mut time = [b'0'; 8];
-            time[0] = b'0' + hour / 10; time[1] = b'0' + hour % 10; time[2] = b':';
-            time[3] = b'0' + minute / 10; time[4] = b'0' + minute % 10; time[5] = b':';
-            time[6] = b'0' + second / 10; time[7] = b'0' + second % 10;
+            draw_clock_time(&mut self.panel, hour, minute, second);
             let mut date = [b'0'; 10];
             date[0] = b'0' + ((year / 1000) % 10) as u8;
             date[1] = b'0' + ((year / 100) % 10) as u8;
@@ -523,13 +557,13 @@ replace_once(status,
             date[3] = b'0' + (year % 10) as u8; date[4] = b'-';
             date[5] = b'0' + month / 10; date[6] = b'0' + month % 10; date[7] = b'-';
             date[8] = b'0' + day / 10; date[9] = b'0' + day % 10;
-            let t = core::str::from_utf8(&time).unwrap_or("--:--:--");
             let d = core::str::from_utf8(&date).unwrap_or("---- -- --");
-            let _ = Text::new(t, EgPoint::new(8, 68), accent).draw(&mut self.panel);
-            let _ = Text::new(d, EgPoint::new(8, 86), style).draw(&mut self.panel);
+            let date_style = MonoTextStyle::new(&FONT_8X13, Rgb565::WHITE);
+            let _ = Text::new(d, EgPoint::new(46, 145), date_style).draw(&mut self.panel);
         } else {
-            let _ = Text::new("--:--:--", EgPoint::new(8, 68), accent).draw(&mut self.panel);
-            let _ = Text::new("NOT SYNCED", EgPoint::new(8, 86), style).draw(&mut self.panel);
+            let style_large = MonoTextStyle::new(&FONT_8X13, Rgb565::CYAN);
+            let _ = Text::new("--:--:--", EgPoint::new(48, 103), style_large).draw(&mut self.panel);
+            let _ = Text::new("NOT SYNCED", EgPoint::new(8, 145), style).draw(&mut self.panel);
         }''')
 
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
