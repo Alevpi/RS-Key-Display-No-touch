@@ -348,7 +348,7 @@ replace_once(status,
         }
         self.shown = Some(screen);
     }""",
-    """fn draw_clock_digit<P: embedded_graphics::draw_target::DrawTarget<Color = Rgb565>>(
+    """fn draw_clock_digit(
     panel: &mut P, digit: u8, x: i32, y: i32, color: Rgb565,
 ) {
     const SEGMENTS: [u8; 10] = [
@@ -368,13 +368,13 @@ replace_once(status,
     }
 }
 
-fn draw_clock_time<P: embedded_graphics::draw_target::DrawTarget<Color = Rgb565>>(
+fn draw_clock_time(
     panel: &mut P, hour: u8, minute: u8, second: u8,
 ) {
     let digits = [hour / 10, hour % 10, minute / 10, minute % 10, second / 10, second % 10];
     let starts = [8, 31, 66, 89, 124, 147];
     for index in 0..6 {
-        draw_clock_digit(panel, digits[index], starts[index], 70, Rgb565::CYAN);
+        Self::draw_clock_digit(panel, digits[index], starts[index], 70, Rgb565::CYAN);
     }
     let dot = PrimitiveStyle::with_fill(Rgb565::CYAN);
     for x in [57, 115] {
@@ -548,7 +548,7 @@ replace_once(status,
         let _ = Text::new("DATE: NOT SYNCED", EgPoint::new(8, 80), style).draw(&mut self.panel);''',
 '''        let _ = Text::new("LOCAL TIME", EgPoint::new(8, 42), accent).draw(&mut self.panel);
         if let Some((year, month, day, hour, minute, second)) = super::clock::local_components() {
-            draw_clock_time(&mut self.panel, hour, minute, second);
+            Self::draw_clock_time(&mut self.panel, hour, minute, second);
             let mut date = [b'0'; 10];
             date[0] = b'0' + ((year / 1000) % 10) as u8;
             date[1] = b'0' + ((year / 100) % 10) as u8;
