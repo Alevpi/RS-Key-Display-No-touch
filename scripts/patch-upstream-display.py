@@ -362,12 +362,12 @@ fn draw_clock_time<P: rsk_ui::scene::FrameTarget>(
     panel: &mut P, hour: u8, minute: u8, second: u8,
 ) {
     let digits = [hour / 10, hour % 10, minute / 10, minute % 10, second / 10, second % 10];
-    let starts = [6, 31, 68, 93, 130, 155];
+    let starts = [8, 31, 66, 89, 124, 147];
     for index in 0..6 {
         draw_clock_digit(panel, digits[index], starts[index], 70, Rgb565::CYAN);
     }
     let dot = PrimitiveStyle::with_fill(Rgb565::CYAN);
-    for x in [57, 119] {
+    for x in [57, 115] {
         let _ = Rectangle::new(EgPoint::new(x, 82), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
         let _ = Rectangle::new(EgPoint::new(x, 99), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
     }
