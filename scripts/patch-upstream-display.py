@@ -381,7 +381,9 @@ fn draw_clock_time<P: embedded_graphics::draw_target::DrawTarget<Color = Rgb565>
         let _ = Rectangle::new(EgPoint::new(x, 82), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
         let _ = Rectangle::new(EgPoint::new(x, 99), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
     }
-}    fn paint(&mut self, screen: Screen) {
+}
+
+    fn paint(&mut self, screen: Screen) {
         let kind = match screen {
             Screen::Home(view) => view.status,
             _ => StatusKind::Boot,
