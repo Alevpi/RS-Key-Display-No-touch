@@ -337,19 +337,19 @@ use embedded_graphics::prelude::Primitive;
 use embedded_graphics::mono_font::{ascii::{FONT_6X10, FONT_8X13}, MonoTextStyle};
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;""")
-fn draw_clock_digit<P: rsk_ui::scene::FrameTarget>(
+replace_once(status,
+    """fn draw_clock_digit<P: embedded_graphics::draw_target::DrawTarget<Color = Rgb565>>(
     panel: &mut P, digit: u8, x: i32, y: i32, color: Rgb565,
 ) {
-    // Seven-segment glyph, 22x44 px, drawn as solid rectangles for high contrast.
     const SEGMENTS: [u8; 10] = [
-        0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
+        0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100111,
         0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111,
     ];
     const RECTS: [(i32, i32, u32, u32); 7] = [
         (5, 0, 12, 4), (17, 4, 4, 16), (17, 24, 4, 16),
         (5, 40, 12, 4), (1, 24, 4, 16), (1, 4, 4, 16), (5, 20, 12, 4),
     ];
-    let mask = SEGMENTS.get(digit as usize).copied().unwrap_or(0);
+    let mask = SEGMENTS[digit as usize];
     for (index, (dx, dy, width, height)) in RECTS.iter().copied().enumerate() {
         if mask & (1 << index) != 0 {
             let rect = Rectangle::new(EgPoint::new(x + dx, y + dy), embedded_graphics::geometry::Size::new(width, height));
@@ -358,7 +358,7 @@ fn draw_clock_digit<P: rsk_ui::scene::FrameTarget>(
     }
 }
 
-fn draw_clock_time<P: rsk_ui::scene::FrameTarget>(
+fn draw_clock_time<P: embedded_graphics::draw_target::DrawTarget<Color = Rgb565>>(
     panel: &mut P, hour: u8, minute: u8, second: u8,
 ) {
     let digits = [hour / 10, hour % 10, minute / 10, minute % 10, second / 10, second % 10];
@@ -373,8 +373,7 @@ fn draw_clock_time<P: rsk_ui::scene::FrameTarget>(
     }
 }
 
-replace_once(status,
-    """    fn paint(&mut self, screen: Screen) {
+    fn paint(&mut self, screen: Screen) {
         if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
             // Home owns stable status/nav chrome. A typed component repaint avoids
             // rebuilding it when only the status card or activity body changed.
