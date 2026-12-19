@@ -241,27 +241,46 @@ def synchronize_once() -> None:
 def watch() -> None:
     if sys.platform != "win32":
         raise SystemExit("--watch is currently supported on Windows only")
-    print("RS-Key clock watcher started; waiting for USB connection.", flush=True)
+    import os
+    from pathlib import Path
+
+    log_dir = Path(os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))) / "RS-Key"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / "sync-time.log"
+
+    def log(message: str) -> None:
+        stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+        line = f"[{stamp}] {message}"
+        print(line, flush=True)
+        try:
+            with log_path.open("a", encoding="utf-8") as stream:
+                stream.write(line + "\\n")
+        except OSError:
+            pass
+
+    log("USB watcher started; waiting for RS-Key.")
     attempts: dict[str, float | None] = {}
     while True:
         try:
             paths = set(windows_hid_paths())
             for removed in set(attempts) - paths:
                 del attempts[removed]
-                print("RS-Key disconnected.", flush=True)
+                log("RS-Key disconnected; watcher re-armed.")
             now = time.monotonic()
             for path in paths:
                 due = attempts.get(path, 0.0)
                 if due is not None and now >= due:
-                    time.sleep(0.8)  # allow the USB composite device to finish starting
+                    log("RS-Key FIDO interface detected; synchronizing.")
+                    time.sleep(0.8)
                     try:
                         windows_synchronize(path)
-                        attempts[path] = None  # synchronize once per connection
+                        attempts[path] = None
+                        log("Clock synchronization succeeded.")
                     except Exception as exc:
-                        print(f"RS-Key clock sync failed: {exc}; retrying.", flush=True)
+                        log(f"Clock synchronization failed: {type(exc).__name__}: {exc}; retry in 5 s.")
                         attempts[path] = time.monotonic() + 5.0
         except Exception as exc:
-            print(f"USB enumeration failed: {exc}", file=sys.stderr, flush=True)
+            log(f"USB enumeration failed: {type(exc).__name__}: {exc}")
         time.sleep(1.0)
 
 
@@ -280,6 +299,9 @@ def install_task() -> None:
     if not os.path.isfile(runner):
         runner = sys.executable
     command = subprocess.list2cmdline([runner, script, "--watch"])
+    # Stop an older watcher before replacing its script and starting the new copy.
+    subprocess.run(["schtasks", "/End", "/TN", WINDOWS_TASK_NAME],
+                   capture_output=True, text=True)
     result = subprocess.run(
         ["schtasks", "/Create", "/TN", WINDOWS_TASK_NAME, "/SC", "ONLOGON",
          "/RL", "LIMITED", "/F", "/TR", command],
