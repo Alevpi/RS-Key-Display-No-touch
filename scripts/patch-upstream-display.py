@@ -352,12 +352,12 @@ replace_once(status,
     panel: &mut P, digit: u8, x: i32, y: i32, color: Rgb565,
 ) {
     const SEGMENTS: [u8; 10] = [
-        0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100111,
+        0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
         0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111,
     ];
     const RECTS: [(i32, i32, u32, u32); 7] = [
-        (5, 0, 12, 4), (17, 4, 4, 16), (17, 24, 4, 16),
-        (5, 40, 12, 4), (1, 24, 4, 16), (1, 4, 4, 16), (5, 20, 12, 4),
+        (6, 0, 24, 6), (30, 6, 6, 24), (30, 36, 6, 24),
+        (6, 60, 24, 6), (0, 36, 6, 24), (0, 6, 6, 24), (6, 30, 24, 6),
     ];
     let mask = SEGMENTS[digit as usize];
     for (index, (dx, dy, width, height)) in RECTS.iter().copied().enumerate() {
@@ -368,18 +368,15 @@ replace_once(status,
     }
 }
 
-fn draw_clock_time(
-    panel: &mut P, hour: u8, minute: u8, second: u8,
-) {
-    let digits = [hour / 10, hour % 10, minute / 10, minute % 10, second / 10, second % 10];
-    let starts = [8, 31, 66, 89, 124, 147];
-    for index in 0..6 {
-        Self::draw_clock_digit(panel, digits[index], starts[index], 70, Rgb565::CYAN);
+fn draw_clock_time(panel: &mut P, hour: u8, minute: u8) {
+    let digits = [hour / 10, hour % 10, minute / 10, minute % 10];
+    let starts = [2, 43, 91, 132];
+    for index in 0..4 {
+        Self::draw_clock_digit(panel, digits[index], starts[index], 66, Rgb565::CYAN);
     }
     let dot = PrimitiveStyle::with_fill(Rgb565::CYAN);
-    for x in [57, 115] {
-        let _ = Rectangle::new(EgPoint::new(x, 82), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
-        let _ = Rectangle::new(EgPoint::new(x, 99), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
+    for y in [86, 111] {
+        let _ = Rectangle::new(EgPoint::new(83, y), embedded_graphics::geometry::Size::new(6, 6)).into_styled(dot).draw(panel);
     }
 }
 
@@ -392,23 +389,41 @@ fn draw_clock_time(
         let style = MonoTextStyle::new(&FONT_6X10, Rgb565::WHITE);
         let accent = MonoTextStyle::new(&FONT_6X10, Rgb565::CYAN);
         let yellow = MonoTextStyle::new(&FONT_6X10, Rgb565::YELLOW);
-        let _ = Text::new("RS-KEY", EgPoint::new(8, 18), accent).draw(&mut self.panel);
-        let _ = Text::new("CLOCK", EgPoint::new(8, 42), accent).draw(&mut self.panel);
-        let _ = Text::new("WAITING FOR HOST TIME", EgPoint::new(8, 62), style).draw(&mut self.panel);
-        let _ = Text::new("DATE: NOT SYNCED", EgPoint::new(8, 80), style).draw(&mut self.panel);
+        let large = MonoTextStyle::new(&FONT_8X13, Rgb565::WHITE);
+        let _ = Text::new("RS-KEY", EgPoint::new(8, 20), accent).draw(&mut self.panel);
+        let _ = Text::new("LOCAL TIME", EgPoint::new(8, 44), accent).draw(&mut self.panel);
+        if let Some((_year, _month, _day, hour, minute, second)) = super::clock::local_components() {
+            Self::draw_clock_time(&mut self.panel, hour, minute);
+            let seconds = [b'0' + second / 10, b'0' + second % 10];
+            let seconds = core::str::from_utf8(&seconds).unwrap_or("--");
+            let _ = Text::new("SEC", EgPoint::new(64, 151), accent).draw(&mut self.panel);
+            let _ = Text::new(seconds, EgPoint::new(91, 151), large).draw(&mut self.panel);
+            let mut date = [b'0'; 10];
+            date[0] = b'0' + ((_year / 1000) % 10) as u8;
+            date[1] = b'0' + ((_year / 100) % 10) as u8;
+            date[2] = b'0' + ((_year / 10) % 10) as u8;
+            date[3] = b'0' + (_year % 10) as u8; date[4] = b'-';
+            date[5] = b'0' + _month / 10; date[6] = b'0' + _month % 10; date[7] = b'-';
+            date[8] = b'0' + _day / 10; date[9] = b'0' + _day % 10;
+            let d = core::str::from_utf8(&date).unwrap_or("---- -- --");
+            let _ = Text::new(d, EgPoint::new(48, 185), large).draw(&mut self.panel);
+        } else {
+            let _ = Text::new("--:--", EgPoint::new(55, 105), large).draw(&mut self.panel);
+            let _ = Text::new("NOT SYNCED", EgPoint::new(48, 151), style).draw(&mut self.panel);
+        }
         let _ = embedded_graphics::primitives::Line::new(
-            EgPoint::new(8, 96), EgPoint::new(164, 96)
+            EgPoint::new(8, 207), EgPoint::new(164, 207)
         ).into_styled(embedded_graphics::primitives::PrimitiveStyle::with_stroke(Rgb565::CYAN, 1)).draw(&mut self.panel);
-        let _ = Text::new("RS-KEY STATUS", EgPoint::new(8, 120), accent).draw(&mut self.panel);
+        let _ = Text::new("RS-KEY STATUS", EgPoint::new(8, 230), accent).draw(&mut self.panel);
         let status = match kind {
             StatusKind::Idle => "READY",
             StatusKind::Processing => "WORKING",
             StatusKind::Touch => "WAITING FOR BUTTON",
             StatusKind::Boot => "STARTING",
         };
-        let _ = Text::new(status, EgPoint::new(8, 144), style).draw(&mut self.panel);
-        let _ = Text::new("FIDO2 SECURITY ACTIVE", EgPoint::new(8, 190), style).draw(&mut self.panel);
-        let _ = Text::new("PRESS BOOTSEL TO CONFIRM", EgPoint::new(8, 286), yellow).draw(&mut self.panel);
+        let _ = Text::new(status, EgPoint::new(8, 252), large).draw(&mut self.panel);
+        let _ = Text::new("FIDO2 SECURITY ACTIVE", EgPoint::new(8, 278), style).draw(&mut self.panel);
+        let _ = Text::new("PRESS BOOTSEL TO CONFIRM", EgPoint::new(8, 306), yellow).draw(&mut self.panel);
         self.shown = Some(screen);
     }""")
 replace_once(status,
