@@ -338,6 +338,16 @@ use embedded_graphics::mono_font::{ascii::{FONT_6X10, FONT_8X13}, MonoTextStyle}
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::Text;""")
 replace_once(status,
+    """    fn paint(&mut self, screen: Screen) {
+        if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
+            // Home owns stable status/nav chrome. A typed component repaint avoids
+            // rebuilding it when only the status card or activity body changed.
+            let _ = rsk_ui::render_home_change(&mut self.damage_frame(), &previous, &next);
+        } else {
+            let _ = rsk_ui::render(&mut self.frame(), &screen);
+        }
+        self.shown = Some(screen);
+    }""",
     """fn draw_clock_digit<P: embedded_graphics::draw_target::DrawTarget<Color = Rgb565>>(
     panel: &mut P, digit: u8, x: i32, y: i32, color: Rgb565,
 ) {
@@ -371,19 +381,7 @@ fn draw_clock_time<P: embedded_graphics::draw_target::DrawTarget<Color = Rgb565>
         let _ = Rectangle::new(EgPoint::new(x, 82), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
         let _ = Rectangle::new(EgPoint::new(x, 99), embedded_graphics::geometry::Size::new(5, 5)).into_styled(dot).draw(panel);
     }
-}
-
-    fn paint(&mut self, screen: Screen) {
-        if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
-            // Home owns stable status/nav chrome. A typed component repaint avoids
-            // rebuilding it when only the status card or activity body changed.
-            let _ = rsk_ui::render_home_change(&mut self.damage_frame(), &previous, &next);
-        } else {
-            let _ = rsk_ui::render(&mut self.frame(), &screen);
-        }
-        self.shown = Some(screen);
-    }""",
-    """    fn paint(&mut self, screen: Screen) {
+}    fn paint(&mut self, screen: Screen) {
         let kind = match screen {
             Screen::Home(view) => view.status,
             _ => StatusKind::Boot,
