@@ -557,27 +557,4 @@ replace_once(status,
 '''        if self.shown != Some(screen) || tick.is_multiple_of(10) {
             let new_surface = !same_surface(self.shown, screen);
             self.paint(screen);''')
-replace_once(status,
-'''        let _ = Text::new("CLOCK", EgPoint::new(8, 42), accent).draw(&mut self.panel);
-        let _ = Text::new("WAITING FOR HOST TIME", EgPoint::new(8, 62), style).draw(&mut self.panel);
-        let _ = Text::new("DATE: NOT SYNCED", EgPoint::new(8, 80), style).draw(&mut self.panel);''',
-'''        let _ = Text::new("LOCAL TIME", EgPoint::new(8, 42), accent).draw(&mut self.panel);
-        if let Some((year, month, day, hour, minute, second)) = super::clock::local_components() {
-            Self::draw_clock_time(&mut self.panel, hour, minute, second);
-            let mut date = [b'0'; 10];
-            date[0] = b'0' + ((year / 1000) % 10) as u8;
-            date[1] = b'0' + ((year / 100) % 10) as u8;
-            date[2] = b'0' + ((year / 10) % 10) as u8;
-            date[3] = b'0' + (year % 10) as u8; date[4] = b'-';
-            date[5] = b'0' + month / 10; date[6] = b'0' + month % 10; date[7] = b'-';
-            date[8] = b'0' + day / 10; date[9] = b'0' + day % 10;
-            let d = core::str::from_utf8(&date).unwrap_or("---- -- --");
-            let date_style = MonoTextStyle::new(&FONT_8X13, Rgb565::WHITE);
-            let _ = Text::new(d, EgPoint::new(46, 145), date_style).draw(&mut self.panel);
-        } else {
-            let style_large = MonoTextStyle::new(&FONT_8X13, Rgb565::CYAN);
-            let _ = Text::new("--:--:--", EgPoint::new(48, 103), style_large).draw(&mut self.panel);
-            let _ = Text::new("NOT SYNCED", EgPoint::new(8, 145), style).draw(&mut self.panel);
-        }''')
-
 print("Applied RP2350-LCD-1.47-B pin ownership, backlight PWM, ST7789 init, active-area clipping and 24 MHz PIO.")
