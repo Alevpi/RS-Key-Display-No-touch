@@ -27,9 +27,15 @@ To remove the watcher:
 
     python scripts/sync-time.py --uninstall-task
 
-To test a one-time synchronization manually:
+To synchronize the clock manually (for example, immediately after flashing), open **PowerShell as Administrator**, change to the repository directory, and run:
 
     python scripts/sync-time.py
+
+PowerShell one-liner when already in the repository directory:
+
+    python .\\scripts\\sync-time.py
+
+The command sends the current Windows local time and UTC offset to the connected RS-Key. Keep the device connected during synchronization. A successful run prints `RS-Key time synchronized`.
 
 The watcher is Windows-only at present. On other operating systems the one-shot command uses hidapi (python -m pip install hidapi).
 
@@ -38,4 +44,4 @@ The watcher is Windows-only at present. On other operating systems the one-shot 
 1. Clock + display port for 172×320; upper 60% time/date, lower 40% RS-Key prompt area and «Нажмите на кнопку». Physical-button presence remains mandatory.
 2. Connect actual RS-Key request and confirmation state to the lower display area without changing the security decision path.
 
-Build status: not yet flashable. See docs/port-status.md for concrete source-level gaps. Do not flash an upstream display build for the 2.8-inch touch board onto this 1.47-inch target.
+Build status: **UF2 build successful** for the Waveshare RP2350-LCD-1.47-B. The latest firmware artifact is published by [GitHub Actions run 50594328126](https://github.com/Alevpi/RS-Key-Display-No-touch/actions/runs/50594328126). The firmware has been flashed and the display layout is accepted; hardware validation of the enlarged date and bold clock remains in progress. Do not flash an upstream display build for the 2.8-inch touch board onto this 1.47-inch target.
