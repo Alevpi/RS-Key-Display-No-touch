@@ -333,10 +333,39 @@ replace_once(rd_presence,
 status = root / "crates/rsk-display/src/status.rs"
 replace_once(status, "use super::power::BREATHE_TICKS;", """use super::power::BREATHE_TICKS;
 use embedded_graphics::Drawable;
+use embedded_graphics::draw_target::DrawTarget;
 use embedded_graphics::prelude::Primitive;
+use embedded_graphics::Pixel;
 use embedded_graphics::mono_font::{ascii::{FONT_6X10, FONT_8X13}, MonoTextStyle};
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
-use embedded_graphics::text::Text;""")
+use embedded_graphics::text::Text;
+
+struct Scale2x<'a, P> {
+    target: &'a mut P,
+}
+
+impl<P> DrawTarget for Scale2x<'_, P>
+where
+    P: DrawTarget<Color = Rgb565>,
+{
+    type Color = Rgb565;
+    type Error = P::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Rgb565>>,
+    {
+        for Pixel(point, color) in pixels {
+            let area = Rectangle::new(
+                EgPoint::new(point.x * 2, point.y * 2),
+                embedded_graphics::geometry::Size::new(2, 2),
+            );
+            self.target.fill_solid(&area, color)?;
+        }
+        Ok(())
+    }
+}
+""")
 replace_once(status,
     """    fn paint(&mut self, screen: Screen) {
         if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
@@ -355,9 +384,10 @@ replace_once(status,
         0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
         0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111,
     ];
+    // Eight-pixel strokes give the clock digits a semibold appearance.
     const RECTS: [(i32, i32, u32, u32); 7] = [
-        (6, 0, 24, 6), (30, 6, 6, 24), (30, 36, 6, 24),
-        (6, 60, 24, 6), (0, 36, 6, 24), (0, 6, 6, 24), (6, 30, 24, 6),
+        (5, 0, 26, 8), (28, 6, 8, 24), (28, 36, 8, 24),
+        (5, 58, 26, 8), (0, 36, 8, 24), (0, 6, 8, 24), (5, 29, 26, 8),
     ];
     let mask = SEGMENTS[digit as usize];
     for (index, (dx, dy, width, height)) in RECTS.iter().copied().enumerate() {
@@ -406,7 +436,10 @@ fn draw_clock_time(panel: &mut P, hour: u8, minute: u8) {
             date[5] = b'0' + _month / 10; date[6] = b'0' + _month % 10; date[7] = b'-';
             date[8] = b'0' + _day / 10; date[9] = b'0' + _day % 10;
             let d = core::str::from_utf8(&date).unwrap_or("---- -- --");
-            let _ = Text::new(d, EgPoint::new(48, 185), large).draw(&mut self.panel);
+            // Render the existing 8x13 glyphs through a 2x pixel target: the
+            // date becomes exactly 16x26 per character and remains centered.
+            let mut scaled = Scale2x { target: &mut self.panel };
+            let _ = Text::new(d, EgPoint::new(3, 97), large).draw(&mut scaled);
         } else {
             let _ = Text::new("--:--", EgPoint::new(55, 105), large).draw(&mut self.panel);
             let _ = Text::new("NOT SYNCED", EgPoint::new(48, 151), style).draw(&mut self.panel);
