@@ -360,7 +360,7 @@ where
 
 impl<P> DrawTarget for Scale2x<'_, P>
 where
-    P: DrawTarget<Color = Rgb565>,
+    P: DrawTarget<Color = Rgb565> + OriginDimensions,
 {
     type Color = Rgb565;
     type Error = P::Error;
