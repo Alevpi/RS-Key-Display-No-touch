@@ -37,6 +37,8 @@ The RP2350 does not have a battery-backed real-time clock. The host computer sup
 
 Run **PowerShell as Administrator** with the board connected.
 
+The complete script is included in this repository: [`scripts/sync-time.py`](scripts/sync-time.py). It is a standalone Python file; no separate download or hidden attachment is required.
+
 One-time manual synchronization, from the repository directory:
 
 ```powershell
@@ -108,6 +110,8 @@ The CI workflow applies the board-specific patch to the pinned upstream source a
 У RP2350 нет часов реального времени с резервным питанием. Компьютер передаёт плате местное время и смещение относительно UTC через vendor-команду CTAPHID интерфейса RS-Key.
 
 Подключи плату и открой **PowerShell от имени администратора**.
+
+Полный исходный код скрипта находится прямо в репозитории: [`scripts/sync-time.py`](scripts/sync-time.py). Это обычный файл Python, его не нужно отдельно искать или скачивать.
 
 Однократная ручная синхронизация из каталога репозитория:
 
