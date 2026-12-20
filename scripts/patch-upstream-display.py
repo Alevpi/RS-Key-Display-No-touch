@@ -347,7 +347,7 @@ struct Scale2x<'a, P> {
 
 impl<P> OriginDimensions for Scale2x<'_, P>
 where
-    P: DrawTarget<Color = Rgb565>,
+    P: DrawTarget<Color = Rgb565> + OriginDimensions,
 {
     fn size(&self) -> embedded_graphics::geometry::Size {
         let size = self.target.size();
@@ -391,8 +391,8 @@ replace_once(status,
         }
         self.shown = Some(screen);
     }""",
-    """fn draw_clock_digit<P: DrawTarget<Color = Rgb565>>(
-    panel: &mut P, digit: u8, x: i32, y: i32, color: Rgb565,
+    """fn draw_clock_digit<Q: DrawTarget<Color = Rgb565>>(
+    panel: &mut Q, digit: u8, x: i32, y: i32, color: Rgb565,
 ) {
     const SEGMENTS: [u8; 10] = [
         0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
@@ -412,11 +412,11 @@ replace_once(status,
     }
 }
 
-fn draw_clock_time<P: DrawTarget<Color = Rgb565>>(panel: &mut P, hour: u8, minute: u8) {
+fn draw_clock_time<Q: DrawTarget<Color = Rgb565>>(panel: &mut Q, hour: u8, minute: u8) {
     let digits = [hour / 10, hour % 10, minute / 10, minute % 10];
     let starts = [2, 43, 91, 132];
     for index in 0..4 {
-        draw_clock_digit(panel, digits[index], starts[index], 66, Rgb565::CYAN);
+        Self::draw_clock_digit(panel, digits[index], starts[index], 66, Rgb565::CYAN);
     }
     let dot = PrimitiveStyle::with_fill(Rgb565::CYAN);
     for y in [86, 111] {
@@ -437,7 +437,7 @@ fn draw_clock_time<P: DrawTarget<Color = Rgb565>>(panel: &mut P, hour: u8, minut
         let _ = Text::new("RS-KEY", EgPoint::new(8, 20), accent).draw(&mut self.panel);
         let _ = Text::new("LOCAL TIME", EgPoint::new(8, 44), accent).draw(&mut self.panel);
         if let Some((_year, _month, _day, hour, minute, second)) = super::clock::local_components() {
-            draw_clock_time(&mut self.panel, hour, minute);
+            Self::draw_clock_time(&mut self.panel, hour, minute);
             let seconds = [b'0' + second / 10, b'0' + second % 10];
             let seconds = core::str::from_utf8(&seconds).unwrap_or("--");
             let _ = Text::new("SEC", EgPoint::new(64, 151), accent).draw(&mut self.panel);
