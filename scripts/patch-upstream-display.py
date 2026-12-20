@@ -334,6 +334,7 @@ status = root / "crates/rsk-display/src/status.rs"
 replace_once(status, "use super::power::BREATHE_TICKS;", """use super::power::BREATHE_TICKS;
 use embedded_graphics::Drawable;
 use embedded_graphics::draw_target::DrawTarget;
+use embedded_graphics::geometry::OriginDimensions;
 use embedded_graphics::prelude::Primitive;
 use embedded_graphics::Pixel;
 use embedded_graphics::mono_font::{ascii::{FONT_6X10, FONT_8X13}, MonoTextStyle};
@@ -342,6 +343,19 @@ use embedded_graphics::text::Text;
 
 struct Scale2x<'a, P> {
     target: &'a mut P,
+}
+
+impl<P> OriginDimensions for Scale2x<'_, P>
+where
+    P: DrawTarget<Color = Rgb565>,
+{
+    fn size(&self) -> embedded_graphics::geometry::Size {
+        let size = self.target.size();
+        embedded_graphics::geometry::Size::new(
+            size.width.saturating_mul(2),
+            size.height.saturating_mul(2),
+        )
+    }
 }
 
 impl<P> DrawTarget for Scale2x<'_, P>
@@ -377,7 +391,7 @@ replace_once(status,
         }
         self.shown = Some(screen);
     }""",
-    """fn draw_clock_digit(
+    """fn draw_clock_digit<P: DrawTarget<Color = Rgb565>>(
     panel: &mut P, digit: u8, x: i32, y: i32, color: Rgb565,
 ) {
     const SEGMENTS: [u8; 10] = [
@@ -398,11 +412,11 @@ replace_once(status,
     }
 }
 
-fn draw_clock_time(panel: &mut P, hour: u8, minute: u8) {
+fn draw_clock_time<P: DrawTarget<Color = Rgb565>>(panel: &mut P, hour: u8, minute: u8) {
     let digits = [hour / 10, hour % 10, minute / 10, minute % 10];
     let starts = [2, 43, 91, 132];
     for index in 0..4 {
-        Self::draw_clock_digit(panel, digits[index], starts[index], 66, Rgb565::CYAN);
+        draw_clock_digit(panel, digits[index], starts[index], 66, Rgb565::CYAN);
     }
     let dot = PrimitiveStyle::with_fill(Rgb565::CYAN);
     for y in [86, 111] {
@@ -423,7 +437,7 @@ fn draw_clock_time(panel: &mut P, hour: u8, minute: u8) {
         let _ = Text::new("RS-KEY", EgPoint::new(8, 20), accent).draw(&mut self.panel);
         let _ = Text::new("LOCAL TIME", EgPoint::new(8, 44), accent).draw(&mut self.panel);
         if let Some((_year, _month, _day, hour, minute, second)) = super::clock::local_components() {
-            Self::draw_clock_time(&mut self.panel, hour, minute);
+            draw_clock_time(&mut self.panel, hour, minute);
             let seconds = [b'0' + second / 10, b'0' + second % 10];
             let seconds = core::str::from_utf8(&seconds).unwrap_or("--");
             let _ = Text::new("SEC", EgPoint::new(64, 151), accent).draw(&mut self.panel);
