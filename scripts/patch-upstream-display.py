@@ -381,6 +381,22 @@ where
 }
 """)
 replace_once(status,
+    """impl<'a, P, T, H> Ui<'a, P, T, H>
+where
+    P: rsk_ui::scene::FrameTarget,""",
+    """impl<'a, P, T, H> Ui<'a, P, T, H>
+where
+    P: rsk_ui::scene::FrameTarget + OriginDimensions,""")
+
+replace_once(status,
+    """impl<'a, P, T, H, S, R> Local<'_, 'a, P, T, H, S, R>
+where
+    P: rsk_ui::scene::FrameTarget,""",
+    """impl<'a, P, T, H, S, R> Local<'_, 'a, P, T, H, S, R>
+where
+    P: rsk_ui::scene::FrameTarget + OriginDimensions,""")
+
+replace_once(status,
     """    fn paint(&mut self, screen: Screen) {
         if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
             // Home owns stable status/nav chrome. A typed component repaint avoids
