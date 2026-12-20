@@ -78,24 +78,36 @@ def synchronize_transport(write_frame, read_frame) -> None:
 # ------------------------------- Windows HID -------------------------------
 
 def windows_hid_paths() -> list[str]:
-    """Enumerate present FIDO HID interface paths using the Windows SetupAPI."""
+    """Enumerate present FIDO HID interfaces using the same SetupAPI layout as python-fido2."""
     import ctypes
-    import uuid
     from ctypes import wintypes
 
     class GUID(ctypes.Structure):
         _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
                     ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
 
-    class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("InterfaceClassGuid", GUID),
-                    ("Flags", wintypes.DWORD), ("Reserved", ctypes.c_size_t)]
+    # SetupAPI uses different packing on 32-bit and 64-bit Windows.
+    setupapi_pack = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 1
 
-    guid = GUID.from_buffer_copy(uuid.UUID("4D1E55B2-F16F-11CF-88CB-001111000030").bytes_le)
+    class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
+        _pack_ = setupapi_pack
+        _fields_ = [("cbSize", wintypes.DWORD), ("InterfaceClassGuid", GUID),
+                    ("Flags", wintypes.DWORD), ("Reserved", ctypes.POINTER(ctypes.c_ulong))]
+
+    class SP_DEVICE_INTERFACE_DETAIL_DATA_A(ctypes.Structure):
+        _pack_ = setupapi_pack
+        _fields_ = [("cbSize", wintypes.DWORD), ("DevicePath", ctypes.c_byte * 1)]
+
+    hid = ctypes.WinDLL("hid", use_last_error=True)
     setup = ctypes.WinDLL("setupapi", use_last_error=True)
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    get_class_devs = setup.SetupDiGetClassDevsW
-    get_class_devs.argtypes = [ctypes.POINTER(GUID), wintypes.LPCWSTR,
+    get_hid_guid = hid.HidD_GetHidGuid
+    get_hid_guid.argtypes = [ctypes.POINTER(GUID)]
+    get_hid_guid.restype = None
+    guid = GUID()
+    get_hid_guid(ctypes.byref(guid))
+
+    get_class_devs = setup.SetupDiGetClassDevsA
+    get_class_devs.argtypes = [ctypes.POINTER(GUID), ctypes.c_char_p,
                                wintypes.HWND, wintypes.DWORD]
     get_class_devs.restype = ctypes.c_void_p
     enum_interfaces = setup.SetupDiEnumDeviceInterfaces
@@ -103,7 +115,7 @@ def windows_hid_paths() -> list[str]:
                                 ctypes.POINTER(GUID), wintypes.DWORD,
                                 ctypes.POINTER(SP_DEVICE_INTERFACE_DATA)]
     enum_interfaces.restype = wintypes.BOOL
-    get_detail = setup.SetupDiGetDeviceInterfaceDetailW
+    get_detail = setup.SetupDiGetDeviceInterfaceDetailA
     get_detail.argtypes = [ctypes.c_void_p, ctypes.POINTER(SP_DEVICE_INTERFACE_DATA),
                            ctypes.c_void_p, wintypes.DWORD,
                            ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
@@ -115,38 +127,47 @@ def windows_hid_paths() -> list[str]:
     info = get_class_devs(ctypes.byref(guid), None, None, 0x12)  # PRESENT | DEVICEINTERFACE
     invalid = ctypes.c_void_p(-1).value
     if info in (None, invalid):
-        raise OSError(ctypes.get_last_error(), "SetupDiGetClassDevsW failed")
+        raise OSError(ctypes.get_last_error(), "SetupDiGetClassDevsA failed")
+
     found: list[str] = []
     try:
         index = 0
         while True:
             interface = SP_DEVICE_INTERFACE_DATA()
-            interface.cbSize = ctypes.sizeof(interface)
+            interface.cbSize = ctypes.sizeof(SP_DEVICE_INTERFACE_DATA)
             if not enum_interfaces(info, None, ctypes.byref(guid), index, ctypes.byref(interface)):
                 error = ctypes.get_last_error()
                 if error == 259:  # ERROR_NO_MORE_ITEMS
                     break
                 raise OSError(error, "SetupDiEnumDeviceInterfaces failed")
+
             required = wintypes.DWORD()
-            get_detail(info, ctypes.byref(interface), None, 0, ctypes.byref(required), None)
-            if not required.value:
-                index += 1
-                continue
-            detail = ctypes.create_string_buffer(required.value)
-            ctypes.cast(detail, ctypes.POINTER(wintypes.DWORD))[0] = (
-                8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6
-            )
-            if get_detail(info, ctypes.byref(interface), detail, required.value,
-                          ctypes.byref(required), None):
-                path = ctypes.wstring_at(ctypes.addressof(detail) + 4)
-                low = path.lower()
-                if f"vid_{VID:04x}&pid_{PID:04x}&mi_01" in low:
-                    found.append(path)
+            ctypes.set_last_error(0)
+            first_ok = get_detail(info, ctypes.byref(interface), None, 0,
+                                  ctypes.byref(required), None)
+            first_error = ctypes.get_last_error()
+            if first_ok or first_error != 122:  # ERROR_INSUFFICIENT_BUFFER is expected
+                if not required.value:
+                    index += 1
+                    continue
+                if not first_ok and first_error not in (0, 122):
+                    raise OSError(first_error, "SetupDiGetDeviceInterfaceDetailA(size) failed")
+
+            if required.value:
+                buffer = ctypes.create_string_buffer(required.value)
+                detail = SP_DEVICE_INTERFACE_DETAIL_DATA_A.from_buffer(buffer)
+                detail.cbSize = ctypes.sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_A)
+                if get_detail(info, ctypes.byref(interface), ctypes.byref(detail),
+                              required.value, ctypes.byref(required), None):
+                    raw_path = ctypes.string_at(ctypes.addressof(buffer) + ctypes.sizeof(wintypes.DWORD))
+                    path = raw_path.decode("mbcs")
+                    low = path.lower()
+                    if f"vid_{VID:04x}&pid_{PID:04x}" in low and "&mi_01" in low:
+                        found.append(path)
             index += 1
     finally:
         destroy(info)
     return found
-
 
 def windows_synchronize(path: str) -> None:
     import ctypes
