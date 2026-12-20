@@ -380,13 +380,13 @@ where
     }
 }
 """)
-replace_once(status,
+replace_n(status,
     """impl<'a, P, T, H> Ui<'a, P, T, H>
 where
     P: rsk_ui::scene::FrameTarget,""",
     """impl<'a, P, T, H> Ui<'a, P, T, H>
 where
-    P: rsk_ui::scene::FrameTarget + OriginDimensions,""")
+    P: rsk_ui::scene::FrameTarget + OriginDimensions,""", 2)
 
 replace_once(status,
     """impl<'a, P, T, H, S, R> Local<'_, 'a, P, T, H, S, R>
