@@ -1,47 +1,147 @@
 # RS-Key Display — Waveshare RP2350-LCD-1.47-B
 
-Port RS-Key for Waveshare RP2350-LCD-1.47-B (172×320 ST7789V3, RP2350, 16 MiB flash). A/B are treated as connector variants with shared panel wiring.
+**English** | [Русский](#русский)
 
-## Source
+A display-focused port of [RS-Key](https://github.com/TheMaxMur/RS-Key) for the **Waveshare RP2350-LCD-1.47-B** development board.
 
-The upstream RS-Key source is pinned as a Git submodule at upstream/RS-Key:
+- **MCU:** Raspberry Pi RP2350
+- **Display:** 1.47-inch ST7789V3, 172 × 320 pixels, portrait
+- **Flash:** 16 MiB
+- **Board variants:** 1.47-A and 1.47-B use the same display electronics and pinout; A/B identify connector variants.
+- **Input:** no touchscreen. Physical BOOTSEL button is retained for confirmation.
 
-    git clone --recurse-submodules https://github.com/Alevpi/RS-Key-Display-No-touch.git
-    cd RS-Key-Display-No-touch
-    git checkout feature/rp2350-lcd-1.47b-clock-display
-    git submodule update --init --recursive
+## Current status
 
-Upstream license: AGPL-3.0-only. The root MIT license applies only to original top-level files and does not replace the upstream license.
+- [x] Board-specific display port and LCD initialization.
+- [x] Clock and date dashboard.
+- [x] Enlarged date and bold clock digits.
+- [x] RS-Key status / confirmation area on the display.
+- [x] Host-to-device clock synchronization over the FIDO HID interface.
+- [x] Successful GitHub Actions UF2 build; the firmware has been flashed to the board.
+- [ ] Verify the enlarged date and bold clock appearance on the physical display; continue hardware/UI refinement.
 
-## Automatic Windows clock synchronization
+The display is informational. **The original physical-button confirmation/security flow is preserved.** This project does not enable the upstream `no-touch` feature and does not replace or bypass FIDO2 confirmation.
 
-The RP2350 firmware accepts the host's Unix time and UTC offset through a vendor CTAPHID command on the FIDO interface. On Windows, the helper uses the native SetupAPI/HID interfaces; it does not depend on hidapi.
+## Firmware
 
-From the repository directory, install the per-user background watcher once:
+The firmware is built by GitHub Actions for the `feature/rp2350-lcd-1.47b-clock-display` branch.
 
-    python scripts/sync-time.py --install-task
+- [Build workflow and UF2 artifacts](https://github.com/Alevpi/RS-Key-Display-No-touch/actions/workflows/rp2350-lcd-1.47-b.yml)
+- [Source branch](https://github.com/Alevpi/RS-Key-Display-No-touch/tree/feature/rp2350-lcd-1.47b-clock-display)
 
-This copies the helper to the per-user LocalAppData\\RS-Key directory, registers a Task Scheduler job at user logon, and starts watching immediately. The watcher synchronizes once when the RS-Key FIDO USB interface appears, retries transient failures, and waits for the next reconnect after success. No manual clock-sync command is needed after setup.
+Download the latest successful `rs-key-rp2350-lcd-1.47-b` artifact from the workflow run, extract the archive, and flash `combined.uf2` to the board using BOOTSEL / picotool. Do not use firmware built for the 2.8-inch touchscreen board.
 
-To remove the watcher:
+## Clock synchronization (Windows)
 
-    python scripts/sync-time.py --uninstall-task
+The RP2350 does not have a battery-backed real-time clock. The host computer supplies the current local time and UTC offset through a vendor CTAPHID command on the RS-Key FIDO interface.
 
-To synchronize the clock manually (for example, immediately after flashing), open **PowerShell as Administrator**, change to the repository directory, and run:
+Run **PowerShell as Administrator** with the board connected.
 
-    python scripts/sync-time.py
+One-time manual synchronization, from the repository directory:
 
-PowerShell one-liner when already in the repository directory:
+```powershell
+python .\scripts\sync-time.py
+```
 
-    python .\\scripts\\sync-time.py
+To install the automatic watcher at Windows logon:
 
-The command sends the current Windows local time and UTC offset to the connected RS-Key. Keep the device connected during synchronization. A successful run prints `RS-Key time synchronized`.
+```powershell
+python .\scripts\sync-time.py --install-task
+```
 
-The watcher is Windows-only at present. On other operating systems the one-shot command uses hidapi (python -m pip install hidapi).
+The watcher starts immediately and monitors the RS-Key USB interface, synchronizing when the device becomes available. To remove the scheduled task:
 
-## Project stages
+```powershell
+python .\scripts\sync-time.py --uninstall-task
+```
 
-1. Clock + display port for 172×320; upper 60% time/date, lower 40% RS-Key prompt area and «Нажмите на кнопку». Physical-button presence remains mandatory.
-2. Connect actual RS-Key request and confirmation state to the lower display area without changing the security decision path.
+The Windows helper uses native SetupAPI/HID access. On modern Windows, direct access to the FIDO HID interface requires an elevated PowerShell session. The one-shot command can be run again after flashing or reconnecting the board.
 
-Build status: **UF2 build successful** for the Waveshare RP2350-LCD-1.47-B. The latest firmware artifact is published by [GitHub Actions run 50594328126](https://github.com/Alevpi/RS-Key-Display-No-touch/actions/runs/50594328126). The firmware has been flashed and the display layout is accepted; hardware validation of the enlarged date and bold clock remains in progress. Do not flash an upstream display build for the 2.8-inch touch board onto this 1.47-inch target.
+## Build from source
+
+Clone this repository with its pinned upstream submodule:
+
+```bash
+git clone --recurse-submodules https://github.com/Alevpi/RS-Key-Display-No-touch.git
+cd RS-Key-Display-No-touch
+git checkout feature/rp2350-lcd-1.47b-clock-display
+git submodule update --init --recursive
+```
+
+The CI workflow applies the board-specific patch to the pinned upstream source and builds Secure + Non-secure UF2 images. The upstream RS-Key source is included as a Git submodule; its license remains applicable. The root MIT license applies only to original top-level files and does not replace the upstream license.
+
+---
+
+## Русский
+
+Порт проекта [RS-Key](https://github.com/TheMaxMur/RS-Key) с экранным интерфейсом для платы **Waveshare RP2350-LCD-1.47-B**.
+
+- **Микроконтроллер:** Raspberry Pi RP2350
+- **Дисплей:** 1,47″ ST7789V3, 172 × 320 пикселей, портретная ориентация
+- **Flash-память:** 16 МиБ
+- **Варианты платы:** 1.47-A и 1.47-B имеют одинаковую электронику дисплея и распиновку; буквы A/B обозначают варианты разъёма.
+- **Ввод:** сенсорного экрана нет. Для подтверждения сохраняется физическая кнопка BOOTSEL.
+
+## Текущий статус
+
+- [x] Адаптация дисплея и инициализации LCD под эту плату.
+- [x] Экран часов и даты.
+- [x] Увеличенный вдвое шрифт даты и полужирные цифры часов.
+- [x] Область состояния RS-Key и подтверждения на экране.
+- [x] Синхронизация времени с компьютера через интерфейс FIDO HID.
+- [x] Успешная сборка UF2 в GitHub Actions; прошивка загружена на плату.
+- [ ] Проверить отображение увеличенной даты и полужирных часов на физическом дисплее; продолжить проверку и доработку интерфейса.
+
+Экран отображает информацию. **Исходный механизм подтверждения физической кнопкой и безопасность FIDO2 сохранены.** Функция upstream `no-touch` не включается; проект не обходит и не подменяет подтверждение FIDO2.
+
+## Прошивка
+
+Сборка выполняется GitHub Actions из ветки `feature/rp2350-lcd-1.47b-clock-display`.
+
+- [Сборки и готовые UF2](https://github.com/Alevpi/RS-Key-Display-No-touch/actions/workflows/rp2350-lcd-1.47-b.yml)
+- [Исходный код рабочей ветки](https://github.com/Alevpi/RS-Key-Display-No-touch/tree/feature/rp2350-lcd-1.47b-clock-display)
+
+Открой последнюю успешную сборку, скачай артефакт `rs-key-rp2350-lcd-1.47-b`, распакуй архив и прошей файл `combined.uf2` через BOOTSEL / picotool. Не используй прошивки, собранные для платы с сенсорным дисплеем 2,8″.
+
+## Синхронизация времени (Windows)
+
+У RP2350 нет часов реального времени с резервным питанием. Компьютер передаёт плате местное время и смещение относительно UTC через vendor-команду CTAPHID интерфейса RS-Key.
+
+Подключи плату и открой **PowerShell от имени администратора**.
+
+Однократная ручная синхронизация из каталога репозитория:
+
+```powershell
+python .\scripts\sync-time.py
+```
+
+Установка автоматического наблюдателя, запускаемого при входе в Windows:
+
+```powershell
+python .\scripts\sync-time.py --install-task
+```
+
+Наблюдатель запускается сразу и отслеживает USB-интерфейс RS-Key, выполняя синхронизацию при появлении устройства. Удаление задачи:
+
+```powershell
+python .\scripts\sync-time.py --uninstall-task
+```
+
+В Windows скрипт использует нативные SetupAPI/HID-интерфейсы. В современных версиях Windows прямой доступ к FIDO HID требует запуска PowerShell с повышенными правами. После прошивки или переподключения платы синхронизацию можно выполнить повторно той же однострочной командой.
+
+## Сборка из исходного кода
+
+Клонирование репозитория вместе с закреплённым upstream-субмодулем:
+
+```bash
+git clone --recurse-submodules https://github.com/Alevpi/RS-Key-Display-No-touch.git
+cd RS-Key-Display-No-touch
+git checkout feature/rp2350-lcd-1.47b-clock-display
+git submodule update --init --recursive
+```
+
+CI применяет аппаратный патч к закреплённой версии исходников и собирает Secure + Non-secure UF2. Исходный RS-Key подключён как Git submodule, поэтому на него продолжает распространяться его собственная лицензия. Корневая лицензия MIT относится только к оригинальным файлам верхнего уровня и не заменяет лицензию upstream.
+
+---
+
+**Repository:** [Alevpi/RS-Key-Display-No-touch](https://github.com/Alevpi/RS-Key-Display-No-touch) · **Target:** Waveshare RP2350-LCD-1.47-A/B
