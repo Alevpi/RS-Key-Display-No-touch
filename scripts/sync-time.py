@@ -182,6 +182,13 @@ def windows_synchronize(path: str) -> None:
     handle = create_file(path, 0xC0000000, 3, None, 3, 0, None)  # GENERIC RW, shared, OPEN_EXISTING
     if handle in (None, ctypes.c_void_p(-1).value):
         error = ctypes.get_last_error()
+        if error == 5:
+            raise PermissionError(
+                error,
+                "Windows restricts direct FIDO HID access on modern Windows; "
+                "run this script from an elevated PowerShell (Run as Administrator).",
+                path,
+            )
         raise OSError(error, ctypes.FormatError(error), path)
 
     write_file = kernel.WriteFile
@@ -325,7 +332,7 @@ def install_task() -> None:
                    capture_output=True, text=True)
     result = subprocess.run(
         ["schtasks", "/Create", "/TN", WINDOWS_TASK_NAME, "/SC", "ONLOGON",
-         "/RL", "LIMITED", "/F", "/TR", command],
+         "/RL", "HIGHEST", "/F", "/TR", command],
         capture_output=True, text=True,
     )
     if result.returncode:
