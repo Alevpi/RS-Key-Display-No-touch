@@ -347,20 +347,17 @@ struct Scale2x<'a, P> {
 
 impl<P> OriginDimensions for Scale2x<'_, P>
 where
-    P: DrawTarget<Color = Rgb565> + OriginDimensions,
+    P: DrawTarget<Color = Rgb565>,
 {
     fn size(&self) -> embedded_graphics::geometry::Size {
-        let size = self.target.size();
-        embedded_graphics::geometry::Size::new(
-            size.width.saturating_mul(2),
-            size.height.saturating_mul(2),
-        )
+        // Fixed physical glass geometry: 172x320, rendered at 2x.
+        embedded_graphics::geometry::Size::new(344, 640)
     }
 }
 
 impl<P> DrawTarget for Scale2x<'_, P>
 where
-    P: DrawTarget<Color = Rgb565> + OriginDimensions,
+    P: DrawTarget<Color = Rgb565>,
 {
     type Color = Rgb565;
     type Error = P::Error;
@@ -380,22 +377,6 @@ where
     }
 }
 """)
-replace_n(status,
-    """impl<'a, P, T, H> Ui<'a, P, T, H>
-where
-    P: rsk_ui::scene::FrameTarget,""",
-    """impl<'a, P, T, H> Ui<'a, P, T, H>
-where
-    P: rsk_ui::scene::FrameTarget + OriginDimensions,""", 2)
-
-replace_once(status,
-    """impl<'a, P, T, H, S, R> Local<'_, 'a, P, T, H, S, R>
-where
-    P: rsk_ui::scene::FrameTarget,""",
-    """impl<'a, P, T, H, S, R> Local<'_, 'a, P, T, H, S, R>
-where
-    P: rsk_ui::scene::FrameTarget + OriginDimensions,""")
-
 replace_once(status,
     """    fn paint(&mut self, screen: Screen) {
         if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
