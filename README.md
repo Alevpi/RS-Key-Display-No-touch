@@ -17,8 +17,8 @@ A display-focused port of [RS-Key](https://github.com/TheMaxMur/RS-Key) for the 
 - [x] Enlarged date and bold clock digits.
 - [x] RS-Key status / confirmation area on the display.
 - [x] Host-to-device clock synchronization over the FIDO HID interface.
-- [x] Successful GitHub Actions UF2 build; firmware has been flashed and tested on the board.
-- [ ] Further hardware/UI validation and refinement.
+- [x] Successful GitHub Actions UF2 build; the firmware has been flashed to the board.
+- [ ] Verify the enlarged date and bold clock appearance on the physical display; continue hardware/UI refinement.
 
 The display is informational. **The original physical-button confirmation/security flow is preserved.** This project does not enable the upstream `no-touch` feature and does not replace or bypass FIDO2 confirmation.
 
@@ -89,8 +89,8 @@ The CI workflow applies the board-specific patch to the pinned upstream source a
 - [x] Увеличенный вдвое шрифт даты и полужирные цифры часов.
 - [x] Область состояния RS-Key и подтверждения на экране.
 - [x] Синхронизация времени с компьютера через интерфейс FIDO HID.
-- [x] Успешная сборка UF2 в GitHub Actions; прошивка загружена и проверена на плате.
-- [ ] Дальнейшая проверка и доработка интерфейса на реальном оборудовании.
+- [x] Успешная сборка UF2 в GitHub Actions; прошивка загружена на плату.
+- [ ] Проверить отображение увеличенной даты и полужирных часов на физическом дисплее; продолжить проверку и доработку интерфейса.
 
 Экран отображает информацию. **Исходный механизм подтверждения физической кнопкой и безопасность FIDO2 сохранены.** Функция upstream `no-touch` не включается; проект не обходит и не подменяет подтверждение FIDO2.
 
